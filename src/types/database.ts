@@ -35,7 +35,7 @@ export type GuestIdType =
   | "DRIVING_LICENSE"
   | "VOTER_ID";
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       homestays: {
@@ -562,7 +562,9 @@ export interface Database {
         ];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      [_ in never]: never;
+    };
     Functions: {
       current_user_role: {
         Args: Record<PropertyKey, never>;
@@ -590,6 +592,8 @@ export interface Database {
       food_category: FoodCategory;
       food_order_status: FoodOrderStatus;
     };
-    CompositeTypes: Record<string, never>;
+    CompositeTypes: {
+      [_ in never]: never;
+    };
   };
-}
+};

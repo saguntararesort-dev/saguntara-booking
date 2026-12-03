@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const safeTextRegex = /^[^<>`$;\\]*$/;
+
+export const walkInBookingSchema = z
+  .object({
+    roomId: z.string().uuid("Invalid room ID"),
+    checkInDate: z.string().regex(isoDateRegex),
+    checkOutDate: z.string().regex(isoDateRegex),
+    adults: z.number().int().min(1).max(10),
+    children: z.number().int().min(0).max(10).default(0),
+    guestName: z
+      .string()
+      .trim()
+      .min(2)
+      .max(100)
+      .regex(safeTextRegex, "Disallowed characters in guest name"),
+    guestPhone: z
+      .string()
+      .trim()
+      .regex(/^(\+91)?[6-9]\d{9}$/, "Valid 10-digit mobile required"),
+    guestEmail: z.string().trim().email().optional().or(z.literal("")),
+    source: z.enum(["WALK_IN", "PHONE"]),
+    collectHalfAdvance: z.boolean().default(true),
+    notes: z
+      .string()
+      .trim()
+      .max(500)
+      .regex(safeTextRegex, "Disallowed characters in notes")
+      .optional(),
+  })
+  .refine((d) => d.checkOutDate > d.checkInDate, {
+    message: "Check-out date must be after check-in date",
+    path: ["checkOutDate"],
+  });
+
+export const createExpenseSchema = z.object({
+  homestayId: z.string().uuid("Invalid homestay ID"),
+  category: z.enum([
+    "GROCERY",
+    "SEAFOOD",
+    "ELECTRICITY",
+    "MAINTENANCE",
+    "STAFF",
+    "LAUNDRY",
+    "OTHER",
+  ]),
+  description: z
+    .string()
+    .trim()
+    .min(2)
+    .max(200)
+    .regex(safeTextRegex, "Disallowed characters in description"),
+  amountPaise: z.number().int().positive("Amount must be positive"),
+  expenseDate: z.string().regex(isoDateRegex, "Date must be YYYY-MM-DD"),
+});
+
+export const dateRangeSchema = z
+  .object({
+    startDate: z.string().regex(isoDateRegex),
+    endDate: z.string().regex(isoDateRegex),
+  })
+  .refine((d) => d.endDate >= d.startDate, {
+    message: "End date must be on or after start date",
+    path: ["endDate"],
+  });
