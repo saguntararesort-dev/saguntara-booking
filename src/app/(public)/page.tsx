@@ -113,7 +113,7 @@ export default async function HomePage() {
           <p className="text-xs font-semibold uppercase tracking-widest text-amber-200">
             Coastal Konkan &middot; Authentic Hospitality
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-5xl">
+          <h1 className="mt-2 font-headline text-3xl font-bold tracking-tight sm:text-5xl">
             Saguntara Homestay
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-amber-100 sm:text-base">

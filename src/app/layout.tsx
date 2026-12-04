@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-stone-50 text-stone-900 antialiased transition-colors dark:bg-stone-950 dark:text-stone-100">
+      <body className="min-h-screen bg-[#FAFAF9] font-body text-[#1C1917] antialiased transition-colors dark:bg-[#0C0A09] dark:text-[#F5F5F4]">
         {children}
       </body>
     </html>
