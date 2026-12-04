@@ -5,8 +5,15 @@ export default function PublicLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const isBeta = process.env.NEXT_PUBLIC_APP_ENV === "beta";
+
   return (
     <div className="flex min-h-screen flex-col">
+      {isBeta && (
+        <div className="bg-amber-600 px-4 py-1 text-center text-xs font-semibold text-white">
+          BETA / STAGING ENVIRONMENT — For Testing Only
+        </div>
+      )}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link
@@ -55,9 +62,6 @@ export default function PublicLayout({
             </Link>
             <Link href="/privacy" className="hover:text-stone-900">
               Privacy Policy
-            </Link>
-            <Link href="/login" className="hover:text-stone-900">
-              Staff Login
             </Link>
           </div>
         </div>
