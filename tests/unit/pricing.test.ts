@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatDateDDMMYYYY } from "@/lib/date";
 import { calculateRoomPricing } from "@/services/pricing";
 
 describe("calculateRoomPricing", () => {
@@ -51,5 +52,10 @@ describe("calculateRoomPricing", () => {
         checkOutDate: "2026-12-10",
       })
     ).toThrow("Check-out date must be after check-in date");
+  });
+
+  it("formats ISO dates as DD/MM/YYYY", () => {
+    expect(formatDateDDMMYYYY("2026-12-04")).toBe("04/12/2026");
+    expect(formatDateDDMMYYYY(null)).toBe("—");
   });
 });

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import WalkInBookingForm from "@/components/dashboard/WalkInBookingForm";
+import { formatDateDDMMYYYY } from "@/lib/date";
 import { formatInr } from "@/services/pricing";
 
 export default async function DashboardPage() {
@@ -70,7 +71,8 @@ export default async function DashboardPage() {
                       {room ? `${room.room_number} (${room.name})` : "—"}
                     </td>
                     <td className="py-2.5 pr-4 text-xs">
-                      {b.check_in_date} &rarr; {b.check_out_date}
+                      {formatDateDDMMYYYY(b.check_in_date)} &rarr;{" "}
+                      {formatDateDDMMYYYY(b.check_out_date)}
                     </td>
                     <td className="py-2.5 pr-4 text-xs">{b.source}</td>
                     <td className="py-2.5 pr-4">

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateDDMMYYYY } from "@/lib/date";
 import type { PoliceRegisterRow } from "@/services/billing";
 
 export default function PoliceRegisterClient({
@@ -79,7 +80,8 @@ export default function PoliceRegisterClient({
                     {r.comingFrom} &rarr; {r.goingTo}
                   </td>
                   <td className="py-2">
-                    {r.checkInDate} to {r.checkOutDate}
+                    {formatDateDDMMYYYY(r.checkInDate)} to{" "}
+                    {formatDateDDMMYYYY(r.checkOutDate)}
                   </td>
                 </tr>
               ))
