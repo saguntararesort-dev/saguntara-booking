@@ -70,4 +70,4 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          supabase db push --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --remote --password "$SUPABASE_DB_PASSWORD"
