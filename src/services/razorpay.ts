@@ -56,3 +56,31 @@ export async function createRazorpayAdvanceOrder(params: {
     currency: order.currency,
   };
 }
+
+export async function createRazorpayRefund(params: {
+  paymentId: string;
+  amountPaise: number;
+  notes?: Record<string, string>;
+}): Promise<{ id: string; status: string }> {
+  const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+  if (!keyId || !keySecret) {
+    throw new Error("Missing Razorpay API credentials");
+  }
+
+  const client = new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret,
+  });
+
+  const refund = await client.payments.refund(params.paymentId, {
+    amount: params.amountPaise,
+    notes: params.notes,
+  });
+
+  return {
+    id: refund.id,
+    status: refund.status ?? "pending",
+  };
+}

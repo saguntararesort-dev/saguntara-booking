@@ -259,6 +259,15 @@ export type Database = {
           razorpay_payment_id: string | null;
           lock_expires_at: string | null;
           notes: string | null;
+          policy_version: string;
+          is_peak_season: boolean;
+          policy_accepted_at: string | null;
+          guest_ip_address: string | null;
+          user_agent: string | null;
+          convenience_fee_paise: number;
+          refund_amount_paise: number;
+          refund_status: "NONE" | "PENDING" | "PROCESSED" | "FAILED";
+          razorpay_refund_id: string | null;
           created_by: string | null;
           created_at: string;
           updated_at: string;
@@ -289,6 +298,15 @@ export type Database = {
           razorpay_payment_id?: string | null;
           lock_expires_at?: string | null;
           notes?: string | null;
+          policy_version?: string;
+          is_peak_season?: boolean;
+          policy_accepted_at?: string | null;
+          guest_ip_address?: string | null;
+          user_agent?: string | null;
+          convenience_fee_paise?: number;
+          refund_amount_paise?: number;
+          refund_status?: "NONE" | "PENDING" | "PROCESSED" | "FAILED";
+          razorpay_refund_id?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -319,6 +337,15 @@ export type Database = {
           razorpay_payment_id?: string | null;
           lock_expires_at?: string | null;
           notes?: string | null;
+          policy_version?: string;
+          is_peak_season?: boolean;
+          policy_accepted_at?: string | null;
+          guest_ip_address?: string | null;
+          user_agent?: string | null;
+          convenience_fee_paise?: number;
+          refund_amount_paise?: number;
+          refund_status?: "NONE" | "PENDING" | "PROCESSED" | "FAILED";
+          razorpay_refund_id?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -624,6 +651,75 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      payments: {
+        Row: {
+          id: string;
+          booking_id: string;
+          payment_type: "ADVANCE" | "BALANCE" | "REFUND" | "ADJUSTMENT";
+          mode: "CASH" | "RAZORPAY_ONLINE" | "UPI_QR";
+          base_amount_paise: number;
+          convenience_fee_paise: number;
+          gross_amount_paise: number;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string | null;
+          razorpay_refund_id: string | null;
+          notes: string | null;
+          recorded_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          payment_type: "ADVANCE" | "BALANCE" | "REFUND" | "ADJUSTMENT";
+          mode: "CASH" | "RAZORPAY_ONLINE" | "UPI_QR";
+          base_amount_paise: number;
+          convenience_fee_paise?: number;
+          gross_amount_paise: number;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          razorpay_refund_id?: string | null;
+          notes?: string | null;
+          recorded_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          payment_type?: "ADVANCE" | "BALANCE" | "REFUND" | "ADJUSTMENT";
+          mode?: "CASH" | "RAZORPAY_ONLINE" | "UPI_QR";
+          base_amount_paise?: number;
+          convenience_fee_paise?: number;
+          gross_amount_paise?: number;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          razorpay_refund_id?: string | null;
+          notes?: string | null;
+          recorded_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_events: {
+        Row: {
+          event_id: string;
+          event_type: string;
+          payload: Json;
+          processed_at: string;
+        };
+        Insert: {
+          event_id: string;
+          event_type: string;
+          payload: Json;
+          processed_at?: string;
+        };
+        Update: {
+          event_id?: string;
+          event_type?: string;
+          payload?: Json;
+          processed_at?: string;
+        };
+        Relationships: [];
       };
     };
     Views: {

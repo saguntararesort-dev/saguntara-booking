@@ -162,6 +162,7 @@ describe("Concurrent booking race condition", () => {
             guestName,
             guestPhone: "9876543210",
             preferredLanguage: "en",
+            policyAccepted: true,
             idempotencyKey,
           }),
         })

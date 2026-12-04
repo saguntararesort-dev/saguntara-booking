@@ -3,6 +3,11 @@ import crypto from "crypto";
 import { createOrderSchema } from "@/lib/validations/booking";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { calculateRoomPricing } from "@/services/pricing";
+import {
+  calculateOnlineGrossUp,
+  isPeakSeasonStay,
+  POLICY_VERSION,
+} from "@/services/folio";
 import { createRazorpayAdvanceOrder } from "@/services/razorpay";
 
 function generateBookingCode(): string {
@@ -139,15 +144,21 @@ export async function POST(request: Request) {
 
     const bookingCode = generateBookingCode();
     const lockExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const isPeak = isPeakSeasonStay(input.checkInDate, input.checkOutDate);
+    const grossUp = calculateOnlineGrossUp(pricing.advanceAmountPaise);
+    const guestIp =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+    const userAgent = request.headers.get("user-agent") ?? null;
 
-    // 5. Create Razorpay 50% advance order
+    // 5. Create Razorpay 50% advance order (grossed-up so net settlement equals exact 50% advance)
     const razorpayOrder = await createRazorpayAdvanceOrder({
-      amountPaise: pricing.advanceAmountPaise,
+      amountPaise: grossUp.grossAmountPaise,
       receipt: bookingCode,
       notes: {
         bookingCode,
         roomId: room.id,
         preferredLanguage: input.preferredLanguage,
+        policyVersion: POLICY_VERSION,
       },
     });
 
@@ -157,7 +168,7 @@ export async function POST(request: Request) {
       data: { user },
     } = await ssrClient.auth.getUser();
 
-    // 6. Insert soft-locked PENDING_PAYMENT booking
+    // 6. Insert soft-locked PENDING_PAYMENT booking with immutable Clickwrap snapshot
     const { data: booking, error: insertError } = await serviceClient
       .from("bookings")
       .insert({
@@ -176,10 +187,16 @@ export async function POST(request: Request) {
         source: "ONLINE",
         room_total_paise: pricing.roomTotalPaise,
         advance_amount_paise: pricing.advanceAmountPaise,
+        convenience_fee_paise: grossUp.convenienceFeePaise,
         final_balance_paise: pricing.roomTotalPaise,
         idempotency_key: input.idempotencyKey,
         razorpay_order_id: razorpayOrder.id,
         lock_expires_at: lockExpiresAt,
+        policy_version: POLICY_VERSION,
+        is_peak_season: isPeak,
+        policy_accepted_at: new Date().toISOString(),
+        guest_ip_address: guestIp,
+        user_agent: userAgent,
         notes: input.notes
           ? `[lang:${input.preferredLanguage}] ${input.notes}`
           : `[lang:${input.preferredLanguage}]`,
@@ -201,7 +218,10 @@ export async function POST(request: Request) {
         razorpayOrderId: razorpayOrder.id,
         razorpayKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ?? "",
         advanceAmountPaise: pricing.advanceAmountPaise,
+        convenienceFeePaise: grossUp.convenienceFeePaise,
+        totalPayableOnlinePaise: grossUp.grossAmountPaise,
         roomTotalPaise: pricing.roomTotalPaise,
+        isPeakSeason: isPeak,
         nights: pricing.nights,
         lockExpiresAt: booking.lock_expires_at,
       },

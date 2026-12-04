@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateDDMMYYYY } from "@/lib/date";
 import { calculateFinalBalance } from "@/services/billing";
+import { calculateOnlineGrossUp } from "@/services/folio";
 import { formatInr } from "@/services/pricing";
 
 export interface PosBooking {
@@ -147,6 +148,36 @@ export default function BillingPosClient({
         setFeedback("Bill totals updated!");
         setEditingTotals(false);
         router.refresh();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function settleFolio(mode: "CASH" | "RAZORPAY_ONLINE") {
+    if (!activeBooking || bill.finalBalancePaise <= 0) return;
+    setBusyId(`settle-${mode}`);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/dashboard/billing/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: activeBooking.id,
+          mode,
+          baseAmountPaise: bill.finalBalancePaise,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setFeedback(
+          mode === "CASH"
+            ? `Cash payment of ${formatInr(bill.finalBalancePaise)} recorded & Folio settled!`
+            : `Online settlement of ${formatInr(data.payment.grossAmountPaise)} (incl. 2.36% fee) recorded!`
+        );
+        router.refresh();
+      } else {
+        setFeedback(data.error ?? "Settlement failed.");
       }
     } finally {
       setBusyId(null);
@@ -416,24 +447,60 @@ export default function BillingPosClient({
               </span>
             </div>
             <div className="flex justify-between border-t border-stone-200 pt-3 text-lg font-extrabold text-amber-900 dark:border-stone-700 dark:text-amber-400">
-              <span>Final Balance Due</span>
+              <span>Base Balance Due (Cash)</span>
               <span>{formatInr(bill.finalBalancePaise)}</span>
             </div>
+            {bill.finalBalancePaise > 0 && (() => {
+              const onlineGross = calculateOnlineGrossUp(bill.finalBalancePaise);
+              return (
+                <div className="rounded-xl bg-stone-50 p-2.5 text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                  <div className="flex justify-between">
+                    <span>Online Convenience Fee (2.36%)</span>
+                    <span>+{formatInr(onlineGross.convenienceFeePaise)}</span>
+                  </div>
+                  <div className="mt-1 flex justify-between font-bold text-stone-900 dark:text-stone-100">
+                    <span>Total Payable Online (Exact Net)</span>
+                    <span>{formatInr(onlineGross.grossAmountPaise)}</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-2 print:hidden">
             <button
               type="button"
+              disabled={busyId === "settle-CASH" || bill.finalBalancePaise <= 0}
+              onClick={() => settleFolio("CASH")}
+              className="rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              {busyId === "settle-CASH" ? "Recording..." : "Record Cash & Settle"}
+            </button>
+            <button
+              type="button"
+              disabled={
+                busyId === "settle-RAZORPAY_ONLINE" ||
+                bill.finalBalancePaise <= 0
+              }
+              onClick={() => settleFolio("RAZORPAY_ONLINE")}
+              className="rounded-xl bg-amber-800 px-3 py-2.5 text-xs font-bold text-white hover:bg-amber-900 disabled:opacity-50"
+            >
+              {busyId === "settle-RAZORPAY_ONLINE"
+                ? "Recording..."
+                : "Settle Online (Gross-Up)"}
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
               className="rounded-xl border border-stone-300 px-3 py-2.5 text-xs font-bold text-stone-800 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-100 dark:hover:bg-stone-800"
             >
-              Print Receipt
+              Print PAID Bill
             </button>
             <button
               type="button"
               disabled={busyId === "checkout"}
               onClick={completeCheckout}
-              className="rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+              className="rounded-xl border border-stone-300 px-3 py-2.5 text-xs font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-60 dark:border-stone-700 dark:text-stone-100"
             >
               {busyId === "checkout" ? "Closing..." : "Mark Checked-Out"}
             </button>

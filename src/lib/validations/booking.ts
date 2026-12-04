@@ -42,6 +42,11 @@ export const createOrderSchema = z
       .max(500)
       .regex(safeTextRegex, "Notes contain disallowed characters")
       .optional(),
+    policyAccepted: z.literal(true, {
+      errorMap: () => ({
+        message: "You must accept the Booking, Food, and Cancellation Policies.",
+      }),
+    }),
   })
   .refine((data) => data.checkOutDate > data.checkInDate, {
     message: "Check-out date must be after check-in date",
