@@ -9,6 +9,8 @@ export interface PublicRoomCard {
   room_number: string;
   category: "AC" | "NON_AC";
   base_rate_paise: number;
+  allow_ac_switch?: boolean;
+  non_ac_rate_paise?: number | null;
   max_adults: number;
   max_children: number;
   amenities: string[];
@@ -45,6 +47,9 @@ export default function BookingSearchClient({ initialRooms }: Props) {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   const [selectedRoom, setSelectedRoom] = useState<PublicRoomCard | null>(null);
+  const [roomModes, setRoomModes] = useState<Record<string, "AC" | "NON_AC">>(
+    {}
+  );
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -89,11 +94,14 @@ export default function BookingSearchClient({ initialRooms }: Props) {
     setBookingSuccess(false);
     try {
       const idempotencyKey = `web_${selectedRoom.id}_${checkInDate}_${checkOutDate}_${Date.now()}`;
+      const selectedMode =
+        roomModes[selectedRoom.id] ?? selectedRoom.category;
       const res = await fetch("/api/bookings/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           roomId: selectedRoom.id,
+          selectedMode,
           checkInDate,
           checkOutDate,
           adults,
@@ -302,37 +310,86 @@ export default function BookingSearchClient({ initialRooms }: Props) {
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
-                <div>
-                  <p className="text-xl font-extrabold text-stone-900">
-                    {formatInr(room.base_rate_paise)}{" "}
-                    <span className="text-xs font-normal text-stone-500">
-                      / night
+              <div className="mt-6 space-y-3 border-t border-stone-100 pt-4">
+                {room.allow_ac_switch && room.non_ac_rate_paise && (
+                  <div className="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2 text-xs">
+                    <span className="font-medium text-stone-700">
+                      Switch Mode (Save on Stay):
                     </span>
-                  </p>
-                  {room.pricing ? (
-                    <p className="mt-0.5 text-xs font-semibold text-amber-800">
-                      {room.pricing.nights} nights: Total{" "}
-                      {formatInr(room.pricing.roomTotalPaise)} &middot; 50%
-                      Advance {formatInr(room.pricing.advanceAmountPaise)}
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRoomModes((prev) => ({
+                            ...prev,
+                            [room.id]: "AC",
+                          }))
+                        }
+                        className={`rounded-lg px-2.5 py-1 font-semibold ${
+                          (roomModes[room.id] ?? room.category) === "AC"
+                            ? "bg-sky-700 text-white"
+                            : "bg-white text-stone-700"
+                        }`}
+                      >
+                        AC ({formatInr(room.base_rate_paise)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRoomModes((prev) => ({
+                            ...prev,
+                            [room.id]: "NON_AC",
+                          }))
+                        }
+                        className={`rounded-lg px-2.5 py-1 font-semibold ${
+                          (roomModes[room.id] ?? room.category) === "NON_AC"
+                            ? "bg-emerald-700 text-white"
+                            : "bg-white text-stone-700"
+                        }`}
+                      >
+                        Non-AC ({formatInr(room.non_ac_rate_paise)})
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xl font-extrabold text-stone-900">
+                      {formatInr(
+                        (roomModes[room.id] ?? room.category) === "NON_AC" &&
+                          room.non_ac_rate_paise
+                          ? room.non_ac_rate_paise
+                          : room.base_rate_paise
+                      )}{" "}
+                      <span className="text-xs font-normal text-stone-500">
+                        / night
+                      </span>
                     </p>
-                  ) : (
-                    <p className="mt-0.5 text-xs text-emerald-700">
-                      50% advance locks room for 15 mins
-                    </p>
-                  )}
+                    {room.pricing ? (
+                      <p className="mt-0.5 text-xs font-semibold text-amber-800">
+                        {room.pricing.nights} nights: Total{" "}
+                        {formatInr(room.pricing.roomTotalPaise)} &middot; 50%
+                        Advance {formatInr(room.pricing.advanceAmountPaise)}
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 text-xs text-emerald-700">
+                        50% advance locks room for 15 mins
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRoom(room);
+                      setBookingStatus(null);
+                      setBookingSuccess(false);
+                    }}
+                    className="rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-900"
+                  >
+                    Book Now
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedRoom(room);
-                    setBookingStatus(null);
-                    setBookingSuccess(false);
-                  }}
-                  className="rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-900"
-                >
-                  Book Now
-                </button>
               </div>
             </article>
           ))

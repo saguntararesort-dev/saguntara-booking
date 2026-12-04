@@ -6,6 +6,7 @@ const safeTextRegex = /^[^<>`$;\\]*$/;
 export const createOrderSchema = z
   .object({
     roomId: z.string().uuid("Invalid room ID"),
+    selectedMode: z.enum(["AC", "NON_AC"]).optional(),
     checkInDate: z
       .string()
       .regex(isoDateRegex, "Check-in date must be YYYY-MM-DD"),

@@ -17,6 +17,9 @@ interface HomestayData {
   food_rules_en: string;
   food_rules_hi: string;
   food_rules_mr: string;
+  booking_policy?: string;
+  cancellation_policy?: string;
+  terms_text?: string;
 }
 
 interface RoomData {
@@ -25,6 +28,8 @@ interface RoomData {
   room_number: string;
   category: RoomCategory;
   base_rate_paise: number;
+  allow_ac_switch?: boolean;
+  non_ac_rate_paise?: number | null;
   extra_adult_rate_paise: number;
   max_adults: number;
   max_children: number;
@@ -84,6 +89,18 @@ export default function SettingsClient({
     initialHomestay?.food_rules_mr ??
       "मालवणी मेन्यू ऑर्डर किमान १५ तास आधी आणि खास विनंती किमान २४ तास आधी देणे आवश्यक आहे."
   );
+  const [bookingPolicy, setBookingPolicy] = useState(
+    initialHomestay?.booking_policy ??
+      "A 50% advance payment confirms your room immediately. Remaining 50% and food charges are payable at check-in/check-out."
+  );
+  const [cancellationPolicy, setCancellationPolicy] = useState(
+    initialHomestay?.cancellation_policy ??
+      "7+ days before check-in: 100% advance refund. 3-6 days: 50% refund or free reschedule. Under 72 hours: non-refundable."
+  );
+  const [termsText, setTermsText] = useState(
+    initialHomestay?.terms_text ??
+      "Valid government photo ID is mandatory at check-in. Quiet hours begin at 10:30 PM."
+  );
   const [hsMsg, setHsMsg] = useState<string | null>(null);
 
   // Room form state
@@ -91,6 +108,11 @@ export default function SettingsClient({
   const [roomNumber, setRoomNumber] = useState("");
   const [roomCategory, setRoomCategory] = useState<RoomCategory>("AC");
   const [baseRateRupees, setBaseRateRupees] = useState("3200");
+  const [allowAcSwitch, setAllowAcSwitch] = useState(true);
+  const [nonAcRateRupees, setNonAcRateRupees] = useState("2200");
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [editRateRupees, setEditRateRupees] = useState("");
+  const [editNonAcRupees, setEditNonAcRupees] = useState("");
   const [extraAdultRupees, setExtraAdultRupees] = useState("600");
   const [maxAdults, setMaxAdults] = useState(2);
   const [maxChildren, setMaxChildren] = useState(1);
@@ -123,6 +145,9 @@ export default function SettingsClient({
         foodRulesEn,
         foodRulesHi,
         foodRulesMr,
+        bookingPolicy,
+        cancellationPolicy,
+        termsText,
       }),
     });
     const data = await res.json();
@@ -147,6 +172,11 @@ export default function SettingsClient({
         roomNumber,
         category: roomCategory,
         baseRatePaise: Math.round(Number(baseRateRupees) * 100),
+        allowAcSwitch,
+        nonAcRatePaise:
+          allowAcSwitch && nonAcRateRupees
+            ? Math.round(Number(nonAcRateRupees) * 100)
+            : null,
         extraAdultRatePaise: Math.round(Number(extraAdultRupees) * 100),
         maxAdults,
         maxChildren,
@@ -173,6 +203,22 @@ export default function SettingsClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ roomId, isActive }),
     });
+    router.refresh();
+  }
+
+  async function saveRoomRates(roomId: string) {
+    await fetch("/api/dashboard/settings/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        roomId,
+        baseRatePaise: Math.round(Number(editRateRupees) * 100),
+        nonAcRatePaise: editNonAcRupees
+          ? Math.round(Number(editNonAcRupees) * 100)
+          : null,
+      }),
+    });
+    setEditingRoomId(null);
     router.refresh();
   }
 
@@ -314,6 +360,35 @@ export default function SettingsClient({
             className="rounded-lg border border-stone-300 px-3 py-2 text-xs"
           />
         </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="text-xs font-medium text-stone-700">
+            Booking Policy
+            <textarea
+              rows={2}
+              value={bookingPolicy}
+              onChange={(e) => setBookingPolicy(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs"
+            />
+          </label>
+          <label className="text-xs font-medium text-stone-700">
+            Cancellation &amp; Refund Policy
+            <textarea
+              rows={2}
+              value={cancellationPolicy}
+              onChange={(e) => setCancellationPolicy(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs"
+            />
+          </label>
+          <label className="text-xs font-medium text-stone-700">
+            Terms &amp; House Rules
+            <textarea
+              rows={2}
+              value={termsText}
+              onChange={(e) => setTermsText(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs"
+            />
+          </label>
+        </div>
         <button
           type="submit"
           className="rounded-lg bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900"
@@ -398,6 +473,24 @@ export default function SettingsClient({
             onChange={(e) => setAmenitiesText(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
+          <label className="flex items-center gap-2 text-xs font-medium text-stone-700">
+            <input
+              type="checkbox"
+              checked={allowAcSwitch}
+              onChange={(e) => setAllowAcSwitch(e.target.checked)}
+            />
+            Allow Customer AC &harr; Non-AC Switch
+          </label>
+          {allowAcSwitch && (
+            <input
+              type="number"
+              min={100}
+              placeholder="Low-Cost Non-AC Rate (INR)"
+              value={nonAcRateRupees}
+              onChange={(e) => setNonAcRateRupees(e.target.value)}
+              className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
+            />
+          )}
           <button
             type="submit"
             disabled={!homestayId}
@@ -421,18 +514,66 @@ export default function SettingsClient({
                   #{r.room_number} {r.name}
                 </strong>{" "}
                 ({r.category}) &middot; {formatInr(r.base_rate_paise)}/night
+                {r.non_ac_rate_paise ? (
+                  <span className="ml-2 text-xs text-emerald-700">
+                    (Non-AC switch: {formatInr(r.non_ac_rate_paise)})
+                  </span>
+                ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => toggleRoom(r.id, !r.is_active)}
-                className={`rounded px-3 py-1 text-xs font-semibold ${
-                  r.is_active
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-stone-200 text-stone-700"
-                }`}
-              >
-                {r.is_active ? "Active (Click to Pause)" : "Paused"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {editingRoomId === r.id ? (
+                  <>
+                    <input
+                      type="number"
+                      placeholder="AC Rate"
+                      value={editRateRupees}
+                      onChange={(e) => setEditRateRupees(e.target.value)}
+                      className="w-24 rounded border border-stone-300 px-2 py-1 text-xs"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Non-AC"
+                      value={editNonAcRupees}
+                      onChange={(e) => setEditNonAcRupees(e.target.value)}
+                      className="w-24 rounded border border-stone-300 px-2 py-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => saveRoomRates(r.id)}
+                      className="rounded bg-amber-800 px-2.5 py-1 text-xs font-semibold text-white"
+                    >
+                      Save
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingRoomId(r.id);
+                      setEditRateRupees(String(r.base_rate_paise / 100));
+                      setEditNonAcRupees(
+                        r.non_ac_rate_paise
+                          ? String(r.non_ac_rate_paise / 100)
+                          : ""
+                      );
+                    }}
+                    className="rounded border border-stone-300 px-2.5 py-1 text-xs font-semibold text-stone-700"
+                  >
+                    Edit Price
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => toggleRoom(r.id, !r.is_active)}
+                  className={`rounded px-3 py-1 text-xs font-semibold ${
+                    r.is_active
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-stone-200 text-stone-700"
+                  }`}
+                >
+                  {r.is_active ? "Active (Click to Pause)" : "Paused"}
+                </button>
+              </div>
             </div>
           ))}
         </div>

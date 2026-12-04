@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/rbac";
 import RealtimeBookingAlert from "@/components/dashboard/RealtimeBookingAlert";
 import SignOutButton from "@/components/dashboard/SignOutButton";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -29,13 +30,13 @@ export default async function DashboardLayout({
   const isBeta = process.env.NEXT_PUBLIC_APP_ENV === "beta";
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="min-h-screen bg-stone-50 dark:bg-stone-950">
       {isBeta && (
         <div className="bg-amber-600 px-4 py-1 text-center text-xs font-semibold text-white print:hidden">
           BETA / STAGING ENVIRONMENT — For Testing Only
         </div>
       )}
-      <header className="border-b border-stone-200 bg-white print:hidden">
+      <header className="border-b border-stone-200 bg-white print:hidden dark:border-stone-800 dark:bg-stone-900">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <Link
@@ -84,6 +85,7 @@ export default async function DashboardLayout({
                 </Link>
               </>
             )}
+            <ThemeToggle />
             <SignOutButton />
           </nav>
         </div>

@@ -19,6 +19,9 @@ export const homestaySettingsSchema = z.object({
   foodRulesEn: z.string().trim().min(5).max(1000).regex(safeTextRegex),
   foodRulesHi: z.string().trim().min(5).max(1000).regex(safeTextRegex),
   foodRulesMr: z.string().trim().min(5).max(1000).regex(safeTextRegex),
+  bookingPolicy: z.string().trim().min(5).max(2000).regex(safeTextRegex).optional(),
+  cancellationPolicy: z.string().trim().min(5).max(2000).regex(safeTextRegex).optional(),
+  termsText: z.string().trim().min(5).max(2000).regex(safeTextRegex).optional(),
 });
 
 export const createRoomSchema = z.object({
@@ -27,6 +30,8 @@ export const createRoomSchema = z.object({
   roomNumber: z.string().trim().min(1).max(20).regex(/^[a-zA-Z0-9-]+$/),
   category: z.enum(["AC", "NON_AC"]),
   baseRatePaise: z.number().int().positive(),
+  allowAcSwitch: z.boolean().default(true),
+  nonAcRatePaise: z.number().int().positive().nullable().optional(),
   extraAdultRatePaise: z.number().int().min(0).default(0),
   maxAdults: z.number().int().min(1).max(10),
   maxChildren: z.number().int().min(0).max(10),
@@ -34,9 +39,15 @@ export const createRoomSchema = z.object({
   description: z.string().trim().max(500).regex(safeTextRegex).optional(),
 });
 
-export const toggleRoomSchema = z.object({
+export const updateRoomSchema = z.object({
   roomId: z.string().uuid(),
-  isActive: z.boolean(),
+  isActive: z.boolean().optional(),
+  name: z.string().trim().min(2).max(100).regex(safeTextRegex).optional(),
+  category: z.enum(["AC", "NON_AC"]).optional(),
+  baseRatePaise: z.number().int().positive().optional(),
+  allowAcSwitch: z.boolean().optional(),
+  nonAcRatePaise: z.number().int().positive().nullable().optional(),
+  amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).optional(),
 });
 
 export const createMenuItemSchema = z.object({
@@ -52,4 +63,16 @@ export const createMenuItemSchema = z.object({
 export const toggleMenuItemSchema = z.object({
   menuItemId: z.string().uuid(),
   isAvailable: z.boolean(),
+});
+
+export const posAddItemSchema = z.object({
+  bookingId: z.string().uuid(),
+  menuItemId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(20).default(1),
+  mealSlot: z.enum(["BREAKFAST", "LUNCH", "DINNER"]).default("LUNCH"),
+});
+
+export const posCheckoutSchema = z.object({
+  bookingId: z.string().uuid(),
+  discountPaise: z.number().int().min(0).default(0),
 });

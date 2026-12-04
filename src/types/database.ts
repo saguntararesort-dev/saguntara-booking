@@ -51,6 +51,9 @@ export type Database = {
           food_rules_en: string;
           food_rules_hi: string;
           food_rules_mr: string;
+          booking_policy: string;
+          cancellation_policy: string;
+          terms_text: string;
           created_at: string;
           updated_at: string;
         };
@@ -66,6 +69,9 @@ export type Database = {
           food_rules_en: string;
           food_rules_hi: string;
           food_rules_mr: string;
+          booking_policy?: string;
+          cancellation_policy?: string;
+          terms_text?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -81,6 +87,9 @@ export type Database = {
           food_rules_en?: string;
           food_rules_hi?: string;
           food_rules_mr?: string;
+          booking_policy?: string;
+          cancellation_policy?: string;
+          terms_text?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -127,6 +136,8 @@ export type Database = {
           room_number: string;
           category: RoomCategory;
           base_rate_paise: number;
+          allow_ac_switch: boolean;
+          non_ac_rate_paise: number | null;
           extra_adult_rate_paise: number;
           max_adults: number;
           max_children: number;
@@ -143,6 +154,8 @@ export type Database = {
           room_number: string;
           category: RoomCategory;
           base_rate_paise: number;
+          allow_ac_switch?: boolean;
+          non_ac_rate_paise?: number | null;
           extra_adult_rate_paise?: number;
           max_adults?: number;
           max_children?: number;
@@ -159,6 +172,8 @@ export type Database = {
           room_number?: string;
           category?: RoomCategory;
           base_rate_paise?: number;
+          allow_ac_switch?: boolean;
+          non_ac_rate_paise?: number | null;
           extra_adult_rate_paise?: number;
           max_adults?: number;
           max_children?: number;
