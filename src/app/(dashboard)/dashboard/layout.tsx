@@ -7,6 +7,8 @@ import {
 } from "@/lib/auth/rbac";
 import RealtimeBookingAlert from "@/components/dashboard/RealtimeBookingAlert";
 
+export const dynamic = "force-dynamic";
+
 export default async function DashboardLayout({
   children,
 }: Readonly<{

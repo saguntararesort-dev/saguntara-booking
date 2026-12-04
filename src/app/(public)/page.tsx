@@ -4,6 +4,8 @@ import BookingSearchClient, {
 import { createServiceClient } from "@/lib/supabase/server";
 import { formatInr } from "@/services/pricing";
 
+export const dynamic = "force-dynamic";
+
 const FALLBACK_ROOMS: PublicRoomCard[] = [
   {
     id: "00000000-0000-0000-0000-000000000101",
