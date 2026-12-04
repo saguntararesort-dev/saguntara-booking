@@ -5,6 +5,7 @@ import {
   canAccessOwnerFinance,
   getCurrentUserWithRole,
 } from "@/lib/auth/rbac";
+import { formatDateDDMMYYYY } from "@/lib/date";
 import RealtimeBookingAlert from "@/components/dashboard/RealtimeBookingAlert";
 import SignOutButton from "@/components/dashboard/SignOutButton";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -28,73 +29,121 @@ export default async function DashboardLayout({
 
   const isOwner = canAccessOwnerFinance(session.role);
   const isBeta = process.env.NEXT_PUBLIC_APP_ENV === "beta";
+  const todayFormatted = formatDateDDMMYYYY(
+    new Date().toISOString().slice(0, 10)
+  );
+
+  const navItems = [
+    { href: "/dashboard", label: "Operations & Walk-Ins" },
+    { href: "/dashboard/billing", label: "1-Tap POS Billing" },
+    { href: "/dashboard/police-register", label: "Police Register (KYC)" },
+    ...(isOwner
+      ? [
+          { href: "/dashboard/expenses", label: "Expenses Ledger" },
+          { href: "/dashboard/profit", label: "Profit & Charts" },
+          { href: "/dashboard/settings", label: "Inventory & Settings" },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="min-h-screen bg-stone-50 dark:bg-stone-950">
+    <div className="min-h-screen bg-[#FAFAF9] dark:bg-[#0C0A09]">
       {isBeta && (
-        <div className="bg-amber-600 px-4 py-1 text-center text-xs font-semibold text-white print:hidden">
+        <div className="bg-[#B45309] px-4 py-1 text-center text-xs font-semibold text-white print:hidden">
           BETA / STAGING ENVIRONMENT — For Testing Only
         </div>
       )}
-      <header className="border-b border-stone-200 bg-white print:hidden dark:border-stone-800 dark:bg-stone-900">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="text-lg font-bold text-amber-900"
-            >
-              Saguntara Staff
-            </Link>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-amber-900">
-              {session.role}
-            </span>
+
+      <div className="flex min-h-screen">
+        {/* Persistent Desktop Sidebar Shell */}
+        <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#E7E5E4] bg-white p-5 lg:flex print:hidden dark:border-[#292524] dark:bg-[#1C1917]">
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center gap-3 border-b border-[#E7E5E4] pb-4 dark:border-[#292524]">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#92400E] text-sm font-bold text-white dark:bg-[#F59E0B] dark:text-[#291300]">
+                SD
+              </span>
+              <div>
+                <span className="block font-headline text-base font-bold leading-tight text-[#1C1917] dark:text-[#F5F5F4]">
+                  Saguntara Desk
+                </span>
+                <span className="block text-xs text-[#57534E] dark:text-[#A8A29E]">
+                  {isOwner ? "Owner Portal" : "Manager Portal"}
+                </span>
+              </div>
+            </div>
+
+            <nav aria-label="Owner navigation" className="flex flex-col gap-1.5">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#1C1917] transition hover:bg-[#F5F5F4] hover:text-[#92400E] dark:text-[#F5F5F4] dark:hover:bg-[#292524] dark:hover:text-[#F59E0B]"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
           </div>
 
-          <nav
-            aria-label="Dashboard navigation"
-            className="flex flex-wrap items-center gap-4 text-sm font-medium text-stone-700"
-          >
-            <Link href="/dashboard" className="hover:text-amber-800">
-              Bookings &amp; Walk-In
-            </Link>
-            <Link href="/dashboard/billing" className="hover:text-amber-800">
-              Billing
-            </Link>
-            <Link
-              href="/dashboard/police-register"
-              className="hover:text-amber-800"
-            >
-              Police Register
-            </Link>
-            {isOwner && (
-              <>
-                <Link
-                  href="/dashboard/expenses"
-                  className="hover:text-amber-800"
-                >
-                  Expenses
-                </Link>
-                <Link href="/dashboard/profit" className="hover:text-amber-800">
-                  Profit &amp; Charts
-                </Link>
-                <Link
-                  href="/dashboard/settings"
-                  className="hover:text-amber-800"
-                >
-                  Rooms &amp; Settings
-                </Link>
-              </>
-            )}
-            <ThemeToggle />
-            <SignOutButton />
-          </nav>
-        </div>
-      </header>
+          <div className="flex flex-col gap-3 border-t border-[#E7E5E4] pt-4 dark:border-[#292524]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
+                  {session.email ?? "Staff"}
+                </span>
+                <span className="block text-[11px] uppercase text-[#57534E] dark:text-[#A8A29E]">
+                  {session.role}
+                </span>
+              </div>
+              <SignOutButton />
+            </div>
+          </div>
+        </aside>
 
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        <RealtimeBookingAlert />
-        {children}
-      </main>
+        {/* Main Workspace */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="border-b border-[#E7E5E4] bg-white px-4 py-3 sm:px-8 print:hidden dark:border-[#292524] dark:bg-[#1C1917]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="font-headline text-xl font-bold text-[#1C1917] dark:text-[#F5F5F4]">
+                  Saguntara Operations
+                </span>
+                <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[#065F46]">
+                  {todayFormatted}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
+                <div className="lg:hidden">
+                  <SignOutButton />
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Nav */}
+            <nav
+              aria-label="Mobile dashboard navigation"
+              className="mt-3 flex flex-wrap gap-2 lg:hidden"
+            >
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="rounded-lg bg-[#F5F5F4] px-2.5 py-1 text-xs font-semibold text-[#1C1917] dark:bg-[#292524] dark:text-[#F5F5F4]"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </header>
+
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-8">
+            <RealtimeBookingAlert />
+            {children}
+          </main>
+        </div>
+      </div>
     </div>
   );
 }
