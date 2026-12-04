@@ -52,6 +52,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
     "en"
   );
   const [bookingStatus, setBookingStatus] = useState<string | null>(null);
+  const [bookingSuccess, setBookingSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSearch(e: React.FormEvent) {
@@ -85,6 +86,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
     if (!selectedRoom) return;
     setSubmitting(true);
     setBookingStatus(null);
+    setBookingSuccess(false);
     try {
       const idempotencyKey = `web_${selectedRoom.id}_${checkInDate}_${checkOutDate}_${Date.now()}`;
       const res = await fetch("/api/bookings/create-order", {
@@ -107,6 +109,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
       if (!res.ok) {
         setBookingStatus(data.error ?? "Booking failed");
       } else {
+        setBookingSuccess(true);
         setBookingStatus(
           `Reservation ${data.bookingCode} soft-locked for 15 minutes! 50% Advance: ${formatInr(data.advanceAmountPaise)} (Order: ${data.razorpayOrderId}).`
         );
@@ -118,129 +121,180 @@ export default function BookingSearchClient({ initialRooms }: Props) {
     }
   }
 
+  const displayedRooms =
+    category === "ALL" ? rooms : rooms.filter((r) => r.category === category);
+
   return (
     <section id="rooms" className="space-y-8">
-      <form
-        onSubmit={handleSearch}
-        className="grid grid-cols-1 gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-6"
-      >
-        <label className="flex flex-col text-xs font-medium text-stone-700">
-          Check-in
-          <input
-            type="date"
-            value={checkInDate}
-            onChange={(e) => setCheckInDate(e.target.value)}
-            required
-            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="flex flex-col text-xs font-medium text-stone-700">
-          Check-out
-          <input
-            type="date"
-            value={checkOutDate}
-            onChange={(e) => setCheckOutDate(e.target.value)}
-            required
-            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="flex flex-col text-xs font-medium text-stone-700">
-          Adults
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={adults}
-            onChange={(e) => setAdults(Number(e.target.value))}
-            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="flex flex-col text-xs font-medium text-stone-700">
-          Children
-          <input
-            type="number"
-            min={0}
-            max={10}
-            value={children}
-            onChange={(e) => setChildren(Number(e.target.value))}
-            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="flex flex-col text-xs font-medium text-stone-700">
-          Room Type
-          <select
-            value={category}
-            onChange={(e) =>
-              setCategory(e.target.value as "ALL" | "AC" | "NON_AC")
-            }
-            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          >
-            <option value="ALL">All (AC &amp; Non-AC)</option>
-            <option value="AC">AC Rooms</option>
-            <option value="NON_AC">Non-AC Rooms</option>
-          </select>
-        </label>
-        <div className="flex items-end">
-          <button
-            type="submit"
-            disabled={searching}
-            className="w-full rounded-lg bg-amber-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-900 disabled:opacity-60"
-          >
-            {searching ? "Checking..." : "Search Rooms"}
-          </button>
+      <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-md">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+            Step 1 · Check Live Room Availability
+          </p>
+          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
+            Pay only 50% today · Balance at check-in
+          </span>
         </div>
-      </form>
+
+        <form
+          onSubmit={handleSearch}
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
+        >
+          <label className="flex flex-col text-xs font-semibold text-stone-700">
+            Check-in
+            <input
+              type="date"
+              value={checkInDate}
+              onChange={(e) => setCheckInDate(e.target.value)}
+              required
+              className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
+            />
+          </label>
+          <label className="flex flex-col text-xs font-semibold text-stone-700">
+            Check-out
+            <input
+              type="date"
+              value={checkOutDate}
+              onChange={(e) => setCheckOutDate(e.target.value)}
+              required
+              className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
+            />
+          </label>
+          <label className="flex flex-col text-xs font-semibold text-stone-700">
+            Adults
+            <input
+              type="number"
+              min={1}
+              max={10}
+              value={adults}
+              onChange={(e) => setAdults(Number(e.target.value))}
+              className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
+            />
+          </label>
+          <label className="flex flex-col text-xs font-semibold text-stone-700">
+            Children
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={children}
+              onChange={(e) => setChildren(Number(e.target.value))}
+              className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
+            />
+          </label>
+          <label className="flex flex-col text-xs font-semibold text-stone-700">
+            Room Type
+            <select
+              value={category}
+              onChange={(e) =>
+                setCategory(e.target.value as "ALL" | "AC" | "NON_AC")
+              }
+              className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
+            >
+              <option value="ALL">All (AC &amp; Non-AC)</option>
+              <option value="AC">AC Rooms</option>
+              <option value="NON_AC">Non-AC Rooms</option>
+            </select>
+          </label>
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={searching}
+              className="w-full rounded-xl bg-amber-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-900 disabled:opacity-60"
+            >
+              {searching ? "Checking..." : "Search Rooms"}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["ALL", `All Rooms (${rooms.length})`],
+              [
+                "AC",
+                `AC Suites (${rooms.filter((r) => r.category === "AC").length})`,
+              ],
+              [
+                "NON_AC",
+                `Non-AC Courtyard (${
+                  rooms.filter((r) => r.category === "NON_AC").length
+                })`,
+              ],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setCategory(key)}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                category === key
+                  ? "bg-stone-900 text-white"
+                  : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-stone-500">
+          Direct booking · Best price guaranteed · Zero platform fee
+        </p>
+      </div>
 
       {searchError && (
-        <p className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
           {searchError}
         </p>
       )}
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {rooms.length === 0 ? (
-          <p className="col-span-full rounded-xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
-            No rooms available for the selected dates and occupancy.
+        {displayedRooms.length === 0 ? (
+          <p className="col-span-full rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
+            No rooms available for the selected dates and occupancy. Try
+            adjusting dates or guest count.
           </p>
         ) : (
-          rooms.map((room) => (
+          displayedRooms.map((room) => (
             <article
               key={room.id}
-              className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+              className="flex flex-col justify-between rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-lg font-semibold text-stone-900">
+                    <h3 className="text-xl font-bold text-stone-900">
                       {room.name}
                     </h3>
-                    <p className="text-xs text-stone-500">
-                      Room {room.room_number} &middot; Max {room.max_adults}{" "}
+                    <p className="mt-0.5 text-xs text-stone-500">
+                      Room {room.room_number} &middot; Up to {room.max_adults}{" "}
                       adults, {room.max_children} children
                     </p>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    className={`rounded-full px-3 py-1 text-xs font-bold ${
                       room.category === "AC"
                         ? "bg-sky-100 text-sky-800"
                         : "bg-emerald-100 text-emerald-800"
                     }`}
                   >
-                    {room.category === "AC" ? "AC" : "Non-AC"}
+                    {room.category === "AC" ? "AC Suite" : "Non-AC"}
                   </span>
                 </div>
 
                 {room.description && (
-                  <p className="mt-2 text-sm text-stone-600">
+                  <p className="mt-3 text-sm leading-relaxed text-stone-600">
                     {room.description}
                   </p>
                 )}
 
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                <div className="mt-4 flex flex-wrap gap-1.5">
                   {room.amenities.map((amenity) => (
                     <span
                       key={amenity}
-                      className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-700"
+                      className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700"
                     >
                       {amenity}
                     </span>
@@ -248,19 +302,23 @@ export default function BookingSearchClient({ initialRooms }: Props) {
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-stone-100 pt-4">
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
                 <div>
-                  <p className="text-base font-bold text-stone-900">
+                  <p className="text-xl font-extrabold text-stone-900">
                     {formatInr(room.base_rate_paise)}{" "}
                     <span className="text-xs font-normal text-stone-500">
                       / night
                     </span>
                   </p>
-                  {room.pricing && (
-                    <p className="text-xs text-amber-800">
+                  {room.pricing ? (
+                    <p className="mt-0.5 text-xs font-semibold text-amber-800">
                       {room.pricing.nights} nights: Total{" "}
                       {formatInr(room.pricing.roomTotalPaise)} &middot; 50%
                       Advance {formatInr(room.pricing.advanceAmountPaise)}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-xs text-emerald-700">
+                      50% advance locks room for 15 mins
                     </p>
                   )}
                 </div>
@@ -269,8 +327,9 @@ export default function BookingSearchClient({ initialRooms }: Props) {
                   onClick={() => {
                     setSelectedRoom(room);
                     setBookingStatus(null);
+                    setBookingSuccess(false);
                   }}
-                  className="rounded-lg bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900"
+                  className="rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-900"
                 >
                   Book Now
                 </button>
@@ -281,74 +340,114 @@ export default function BookingSearchClient({ initialRooms }: Props) {
       </div>
 
       {selectedRoom && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-stone-900">
-              Complete 50% Advance Booking — {selectedRoom.name}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setSelectedRoom(null)}
-              className="text-xs font-medium text-stone-600 hover:text-stone-900"
-            >
-              Close
-            </button>
-          </div>
-          <form
-            onSubmit={handleCreateOrder}
-            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
-          >
-            <input
-              type="text"
-              placeholder="Full Name"
-              value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              required
-              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
-            />
-            <input
-              type="tel"
-              placeholder="10-digit Mobile (e.g. 9876543210)"
-              value={guestPhone}
-              onChange={(e) => setGuestPhone(e.target.value)}
-              required
-              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
-            />
-            <input
-              type="email"
-              placeholder="Email (optional)"
-              value={guestEmail}
-              onChange={(e) => setGuestEmail(e.target.value)}
-              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
-            />
-            <select
-              value={preferredLanguage}
-              onChange={(e) =>
-                setPreferredLanguage(e.target.value as "en" | "hi" | "mr")
-              }
-              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
-            >
-              <option value="en">WhatsApp Language: English</option>
-              <option value="mr">WhatsApp Language: मराठी (Marathi)</option>
-              <option value="hi">WhatsApp Language: हिन्दी (Hindi)</option>
-            </select>
-            <div className="sm:col-span-2">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+                  Step 2 · Lock Your Stay (15-Min Hold)
+                </p>
+                <h3 className="mt-0.5 text-lg font-bold text-stone-900">
+                  {selectedRoom.name}
+                </h3>
+                <p className="text-xs text-stone-500">
+                  {checkInDate} &rarr; {checkOutDate} &middot; {adults} Adults
+                  {children > 0 ? `, ${children} Children` : ""}
+                </p>
+              </div>
               <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-lg bg-amber-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-60"
+                type="button"
+                onClick={() => setSelectedRoom(null)}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-stone-500 hover:bg-stone-100 hover:text-stone-900"
               >
-                {submitting
-                  ? "Creating 15-min Soft Lock & Razorpay Order..."
-                  : "Proceed to 50% Advance Payment"}
+                Close
               </button>
             </div>
-          </form>
-          {bookingStatus && (
-            <p className="mt-3 rounded-lg bg-white p-3 text-sm font-medium text-stone-800">
-              {bookingStatus}
-            </p>
-          )}
+
+            {selectedRoom.pricing && (
+              <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-amber-50 p-3.5 text-xs">
+                <div>
+                  <span className="text-stone-600">Stay Total</span>
+                  <p className="text-sm font-bold text-stone-900">
+                    {formatInr(selectedRoom.pricing.roomTotalPaise)}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-amber-900">50% Advance Due Now</span>
+                  <p className="text-sm font-extrabold text-amber-900">
+                    {formatInr(selectedRoom.pricing.advanceAmountPaise)}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleCreateOrder}
+              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
+            >
+              <input
+                type="text"
+                placeholder="Full Name"
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                required
+                className="rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+              />
+              <input
+                type="tel"
+                placeholder="10-digit Mobile (e.g. 9876543210)"
+                value={guestPhone}
+                onChange={(e) => setGuestPhone(e.target.value)}
+                required
+                className="rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+              />
+              <input
+                type="email"
+                placeholder="Email (optional)"
+                value={guestEmail}
+                onChange={(e) => setGuestEmail(e.target.value)}
+                className="rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+              />
+              <select
+                value={preferredLanguage}
+                onChange={(e) =>
+                  setPreferredLanguage(e.target.value as "en" | "hi" | "mr")
+                }
+                className="rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+              >
+                <option value="en">WhatsApp: English</option>
+                <option value="mr">WhatsApp: मराठी</option>
+                <option value="hi">WhatsApp: हिन्दी</option>
+              </select>
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-amber-800 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60"
+                >
+                  {submitting
+                    ? "Creating 15-min Soft Lock & Razorpay Order..."
+                    : "Proceed to 50% Advance Payment"}
+                </button>
+              </div>
+            </form>
+
+            {bookingStatus && (
+              <p
+                className={`mt-4 rounded-xl p-3.5 text-sm font-medium ${
+                  bookingSuccess
+                    ? "border border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : "border border-red-200 bg-red-50 text-red-800"
+                }`}
+              >
+                {bookingStatus}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </section>
