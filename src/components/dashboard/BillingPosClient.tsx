@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDateDDMMYYYY } from "@/lib/date";
 import { calculateFinalBalance } from "@/services/billing";
 import { formatInr } from "@/services/pricing";
 
@@ -205,8 +206,8 @@ export default function BillingPosClient({
             </h3>
             <p className="text-xs text-stone-500">
               {activeBooking.booking_code} &middot; {activeBooking.roomLabel}{" "}
-              &middot; {activeBooking.check_in_date} &rarr;{" "}
-              {activeBooking.check_out_date}
+              &middot; {formatDateDDMMYYYY(activeBooking.check_in_date)} &rarr;{" "}
+              {formatDateDDMMYYYY(activeBooking.check_out_date)}
             </p>
           </div>
 

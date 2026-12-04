@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatDateDDMMYYYY } from "@/lib/date";
 import { formatInr } from "@/services/pricing";
 
 export interface PublicRoomCard {
@@ -149,7 +150,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
         >
           <label className="flex flex-col text-xs font-semibold text-stone-700">
-            Check-in
+            Check-in ({formatDateDDMMYYYY(checkInDate)})
             <input
               type="date"
               value={checkInDate}
@@ -159,7 +160,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
             />
           </label>
           <label className="flex flex-col text-xs font-semibold text-stone-700">
-            Check-out
+            Check-out ({formatDateDDMMYYYY(checkOutDate)})
             <input
               type="date"
               value={checkOutDate}
@@ -412,7 +413,8 @@ export default function BookingSearchClient({ initialRooms }: Props) {
                   {selectedRoom.name}
                 </h3>
                 <p className="text-xs text-stone-500">
-                  {checkInDate} &rarr; {checkOutDate} &middot; {adults} Adults
+                  {formatDateDDMMYYYY(checkInDate)} &rarr;{" "}
+                  {formatDateDDMMYYYY(checkOutDate)} &middot; {adults} Adults
                   {children > 0 ? `, ${children} Children` : ""}
                 </p>
               </div>
