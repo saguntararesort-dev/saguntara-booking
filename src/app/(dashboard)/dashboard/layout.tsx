@@ -69,6 +69,12 @@ export default async function DashboardLayout({
                 <Link href="/dashboard/profit" className="hover:text-amber-800">
                   Profit &amp; Charts
                 </Link>
+                <Link
+                  href="/dashboard/settings"
+                  className="hover:text-amber-800"
+                >
+                  Rooms &amp; Settings
+                </Link>
               </>
             )}
             <Link href="/" className="text-xs text-stone-500 hover:text-stone-900">

@@ -1,7 +1,11 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const OWNER_ONLY_PREFIXES = ["/dashboard/expenses", "/dashboard/profit"];
+const OWNER_ONLY_PREFIXES = [
+  "/dashboard/expenses",
+  "/dashboard/profit",
+  "/dashboard/settings",
+];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({

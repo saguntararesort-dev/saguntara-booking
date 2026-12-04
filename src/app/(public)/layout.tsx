@@ -56,6 +56,9 @@ export default function PublicLayout({
             <Link href="/privacy" className="hover:text-stone-900">
               Privacy Policy
             </Link>
+            <Link href="/login" className="hover:text-stone-900">
+              Staff Login
+            </Link>
           </div>
         </div>
       </footer>
