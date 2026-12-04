@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import {
   createRoomSchema,
-  toggleRoomSchema,
+  updateRoomSchema,
 } from "@/lib/validations/settings";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
 
 export async function POST(request: Request) {
   const auth = await authorizeApiRole(["owner"]);
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
       room_number: d.roomNumber,
       category: d.category,
       base_rate_paise: d.baseRatePaise,
+      allow_ac_switch: d.allowAcSwitch,
+      non_ac_rate_paise: d.nonAcRatePaise ?? null,
       extra_adult_rate_paise: d.extraAdultRatePaise,
       max_adults: d.maxAdults,
       max_children: d.maxChildren,
@@ -54,7 +57,7 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response;
 
   const rawBody = await request.json().catch(() => null);
-  const parsed = toggleRoomSchema.safeParse(rawBody);
+  const parsed = updateRoomSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid room update payload" },
@@ -62,11 +65,21 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const d = parsed.data;
+  const updates: Database["public"]["Tables"]["rooms"]["Update"] = {};
+  if (typeof d.isActive === "boolean") updates.is_active = d.isActive;
+  if (d.name !== undefined) updates.name = d.name;
+  if (d.category !== undefined) updates.category = d.category;
+  if (d.baseRatePaise !== undefined) updates.base_rate_paise = d.baseRatePaise;
+  if (typeof d.allowAcSwitch === "boolean") updates.allow_ac_switch = d.allowAcSwitch;
+  if (d.nonAcRatePaise !== undefined) updates.non_ac_rate_paise = d.nonAcRatePaise;
+  if (d.amenities !== undefined) updates.amenities = d.amenities;
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("rooms")
-    .update({ is_active: parsed.data.isActive })
-    .eq("id", parsed.data.roomId)
+    .update(updates)
+    .eq("id", d.roomId)
     .select("*")
     .single();
 

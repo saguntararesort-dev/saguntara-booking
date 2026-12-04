@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function PublicLayout({
   children,
@@ -14,30 +15,31 @@ export default function PublicLayout({
           BETA / STAGING ENVIRONMENT — For Testing Only
         </div>
       )}
-      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-900/95">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link
             href="/"
-            className="text-lg font-bold tracking-tight text-amber-900"
+            className="text-lg font-bold tracking-tight text-amber-900 dark:text-amber-400"
           >
             Saguntara Homestay
           </Link>
           <nav
             aria-label="Primary navigation"
-            className="flex flex-wrap items-center gap-4 text-sm font-medium text-stone-700"
+            className="flex flex-wrap items-center gap-4 text-sm font-medium text-stone-700 dark:text-stone-200"
           >
-            <Link href="/#rooms" className="hover:text-amber-800">
+            <Link href="/#rooms" className="hover:text-amber-800 dark:hover:text-amber-400">
               Rooms
             </Link>
-            <Link href="/#malvani-menu" className="hover:text-amber-800">
+            <Link href="/#malvani-menu" className="hover:text-amber-800 dark:hover:text-amber-400">
               Malvani Menu
             </Link>
-            <Link href="/my-bookings" className="hover:text-amber-800">
+            <Link href="/my-bookings" className="hover:text-amber-800 dark:hover:text-amber-400">
               My Bookings
             </Link>
-            <Link href="/contact" className="hover:text-amber-800">
+            <Link href="/contact" className="hover:text-amber-800 dark:hover:text-amber-400">
               Contact
             </Link>
+            <ThemeToggle />
           </nav>
         </div>
       </header>

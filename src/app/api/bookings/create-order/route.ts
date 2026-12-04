@@ -121,8 +121,15 @@ export async function POST(request: Request) {
       .lte("start_date", input.checkOutDate)
       .gte("end_date", input.checkInDate);
 
+    const effectiveBaseRate =
+      input.selectedMode === "NON_AC" &&
+      room.allow_ac_switch &&
+      room.non_ac_rate_paise
+        ? room.non_ac_rate_paise
+        : room.base_rate_paise;
+
     const pricing = calculateRoomPricing({
-      baseRatePaise: room.base_rate_paise,
+      baseRatePaise: effectiveBaseRate,
       extraAdultRatePaise: room.extra_adult_rate_paise,
       adults: input.adults,
       checkInDate: input.checkInDate,
