@@ -14,6 +14,7 @@ describe("Zod SQLi & XSS input rejection", () => {
     guestPhone: "9876543210",
     guestEmail: "aarav@example.com",
     preferredLanguage: "mr" as const,
+    policyAccepted: true as const,
     idempotencyKey: "idem_key_123456",
   };
 

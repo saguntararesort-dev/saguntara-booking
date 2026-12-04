@@ -61,6 +61,9 @@ test.describe("Saguntara Homestay Guest Search-to-Checkout Flow", () => {
       .getByPlaceholder("10-digit Mobile (e.g. 9876543210)")
       .fill("9876543210");
     await page
+      .getByLabel(/I have read and agree to the Booking, Food, and Cancellation/i)
+      .check();
+    await page
       .getByRole("button", { name: /Proceed to 50% Advance Payment/i })
       .click();
 

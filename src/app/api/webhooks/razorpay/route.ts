@@ -5,7 +5,7 @@ import {
   buildWhatsAppConfirmationPayload,
   logWhatsAppNotification,
 } from "@/services/notifications";
-import type { PreferredLanguage } from "@/types/database";
+import type { Json, PreferredLanguage } from "@/types/database";
 
 interface RazorpayWebhookPayload {
   event: string;
@@ -14,6 +14,13 @@ interface RazorpayWebhookPayload {
       entity?: {
         id?: string;
         order_id?: string;
+        amount?: number;
+      };
+    };
+    refund?: {
+      entity?: {
+        id?: string;
+        payment_id?: string;
         amount?: number;
       };
     };
@@ -30,6 +37,7 @@ function extractLanguageFromNotes(notes: string | null): PreferredLanguage {
 export async function POST(request: Request) {
   const rawBody = await request.text();
   const signature = request.headers.get("x-razorpay-signature");
+  const eventId = request.headers.get("x-razorpay-event-id");
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
 
   const isValid = verifyRazorpayWebhookSignature({
@@ -55,6 +63,71 @@ export async function POST(request: Request) {
     );
   }
 
+  const serviceClient = createServiceClient();
+
+  // Deduplicate Razorpay webhook retries via x-razorpay-event-id
+  if (eventId) {
+    const { data: existingEvent } = await serviceClient
+      .from("webhook_events")
+      .select("event_id")
+      .eq("event_id", eventId)
+      .maybeSingle();
+
+    if (existingEvent) {
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+  }
+
+  // Handle Refund Webhooks (refund.processed / refund.failed)
+  if (
+    eventData.event === "refund.processed" ||
+    eventData.event === "refund.failed"
+  ) {
+    const refundEntity = eventData.payload?.refund?.entity;
+    const refundId = refundEntity?.id;
+    const paymentId = refundEntity?.payment_id;
+    if (paymentId) {
+      const nextStatus =
+        eventData.event === "refund.processed" ? "PROCESSED" : "FAILED";
+      const { data: bk } = await serviceClient
+        .from("bookings")
+        .update({
+          refund_status: nextStatus,
+          razorpay_refund_id: refundId ?? null,
+        })
+        .eq("razorpay_payment_id", paymentId)
+        .select("id, refund_amount_paise")
+        .maybeSingle();
+
+      if (bk && nextStatus === "PROCESSED") {
+        await serviceClient.from("payments").insert({
+          booking_id: bk.id,
+          payment_type: "REFUND",
+          mode: "RAZORPAY_ONLINE",
+          base_amount_paise: -Math.abs(
+            refundEntity?.amount ?? bk.refund_amount_paise
+          ),
+          convenience_fee_paise: 0,
+          gross_amount_paise: -Math.abs(
+            refundEntity?.amount ?? bk.refund_amount_paise
+          ),
+          razorpay_payment_id: paymentId,
+          razorpay_refund_id: refundId ?? null,
+          notes: "Razorpay refund processed",
+        });
+      }
+    }
+
+    if (eventId) {
+      await serviceClient.from("webhook_events").insert({
+        event_id: eventId,
+        event_type: eventData.event,
+        payload: eventData as unknown as Json,
+      });
+    }
+    return NextResponse.json({ received: true, refundSynced: true });
+  }
+
   if (
     eventData.event !== "payment.captured" &&
     eventData.event !== "order.paid"
@@ -73,12 +146,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const serviceClient = createServiceClient();
-
   const { data: booking, error: fetchError } = await serviceClient
     .from("bookings")
     .select(
-      "id, booking_code, room_id, guest_name, guest_phone, check_in_date, check_out_date, room_total_paise, food_total_paise, discount_paise, advance_amount_paise, status, razorpay_payment_id, notes"
+      "id, booking_code, room_id, guest_name, guest_phone, check_in_date, check_out_date, room_total_paise, food_total_paise, discount_paise, advance_amount_paise, convenience_fee_paise, status, razorpay_payment_id, notes"
     )
     .eq("razorpay_order_id", orderId)
     .maybeSingle();
@@ -124,6 +195,28 @@ export async function POST(request: Request) {
       { error: "Failed to confirm booking" },
       { status: 500 }
     );
+  }
+
+  // Record immutable ADVANCE payment in Folio ledger
+  await serviceClient.from("payments").insert({
+    booking_id: booking.id,
+    payment_type: "ADVANCE",
+    mode: "RAZORPAY_ONLINE",
+    base_amount_paise: booking.advance_amount_paise,
+    convenience_fee_paise: booking.convenience_fee_paise,
+    gross_amount_paise:
+      booking.advance_amount_paise + booking.convenience_fee_paise,
+    razorpay_order_id: orderId,
+    razorpay_payment_id: paymentId,
+    notes: "50% online advance via Razorpay",
+  });
+
+  if (eventId) {
+    await serviceClient.from("webhook_events").insert({
+      event_id: eventId,
+      event_type: eventData.event,
+      payload: eventData as unknown as Json,
+    });
   }
 
   const { data: room } = await serviceClient

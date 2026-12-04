@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatDateDDMMYYYY } from "@/lib/date";
+import { calculateOnlineGrossUp } from "@/services/folio";
 import { formatInr } from "@/services/pricing";
 
 export interface PublicRoomCard {
@@ -58,6 +59,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
   const [preferredLanguage, setPreferredLanguage] = useState<"en" | "hi" | "mr">(
     "en"
   );
+  const [policyAccepted, setPolicyAccepted] = useState(false);
   const [bookingStatus, setBookingStatus] = useState<string | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -112,6 +114,7 @@ export default function BookingSearchClient({ initialRooms }: Props) {
           guestPhone,
           guestEmail,
           preferredLanguage,
+          policyAccepted,
           idempotencyKey,
         }),
       });
@@ -436,22 +439,34 @@ export default function BookingSearchClient({ initialRooms }: Props) {
               </button>
             </div>
 
-            {selectedRoom.pricing && (
-              <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-amber-50 p-3.5 text-xs">
-                <div>
-                  <span className="text-stone-600">Stay Total</span>
-                  <p className="text-sm font-bold text-stone-900">
-                    {formatInr(selectedRoom.pricing.roomTotalPaise)}
-                  </p>
+            {selectedRoom.pricing && (() => {
+              const grossUp = calculateOnlineGrossUp(
+                selectedRoom.pricing.advanceAmountPaise
+              );
+              return (
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-amber-50 p-3.5 text-xs">
+                  <div>
+                    <span className="text-stone-600">Stay Total</span>
+                    <p className="text-sm font-bold text-stone-900">
+                      {formatInr(selectedRoom.pricing.roomTotalPaise)}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-stone-600">50% Advance + 2.36% Fee</span>
+                    <p className="text-sm font-bold text-stone-900">
+                      {formatInr(grossUp.baseAmountPaise)} +{" "}
+                      {formatInr(grossUp.convenienceFeePaise)}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-amber-900">Total Online</span>
+                    <p className="text-sm font-extrabold text-amber-900">
+                      {formatInr(grossUp.grossAmountPaise)}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-amber-900">50% Advance Due Now</span>
-                  <p className="text-sm font-extrabold text-amber-900">
-                    {formatInr(selectedRoom.pricing.advanceAmountPaise)}
-                  </p>
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             <form
               onSubmit={handleCreateOrder}
@@ -491,10 +506,31 @@ export default function BookingSearchClient({ initialRooms }: Props) {
                 <option value="mr">WhatsApp: मराठी</option>
                 <option value="hi">WhatsApp: हिन्दी</option>
               </select>
+              <div className="max-h-24 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-[11px] leading-relaxed text-stone-600 sm:col-span-2">
+                <strong>Policy Summary:</strong> Check-in 12:00 PM / Check-out
+                10:00 AM. Valid Govt ID required. Malvani food requires 15h
+                (standard) / 24h (custom) notice. Cancellation: 15+ days = 100%
+                advance refund (gateway fee non-refundable); 7–14 days = 50%
+                refund; &lt;7 days or Peak Dates (Dec 24–Jan 2, May) =
+                non-refundable.
+              </div>
+              <label className="flex items-start gap-2 text-xs text-stone-700 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={policyAccepted}
+                  onChange={(e) => setPolicyAccepted(e.target.checked)}
+                  required
+                  className="mt-0.5"
+                />
+                <span>
+                  I have read and agree to the Booking, Food, and Cancellation
+                  Policies.
+                </span>
+              </label>
               <div className="sm:col-span-2">
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !policyAccepted}
                   className="w-full rounded-xl bg-amber-800 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-amber-900 disabled:opacity-60"
                 >
                   {submitting
