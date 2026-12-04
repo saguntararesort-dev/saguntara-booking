@@ -1,0 +1,599 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type UserRole = "owner" | "manager" | "guest";
+export type RoomCategory = "AC" | "NON_AC";
+export type BookingStatus =
+  | "PENDING_PAYMENT"
+  | "CONFIRMED"
+  | "CHECKED_IN"
+  | "CHECKED_OUT"
+  | "CANCELLED"
+  | "EXPIRED";
+export type BookingSource = "ONLINE" | "WALK_IN" | "PHONE";
+export type FoodCategory = "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA";
+export type FoodOrderStatus = "PENDING" | "CONFIRMED" | "SERVED" | "CANCELLED";
+export type MealSlot = "BREAKFAST" | "LUNCH" | "DINNER";
+export type ExpenseCategory =
+  | "GROCERY"
+  | "SEAFOOD"
+  | "ELECTRICITY"
+  | "MAINTENANCE"
+  | "STAFF"
+  | "LAUNDRY"
+  | "OTHER";
+export type PreferredLanguage = "en" | "hi" | "mr";
+export type GuestGender = "MALE" | "FEMALE" | "OTHER";
+export type GuestIdType =
+  | "AADHAAR"
+  | "PASSPORT"
+  | "DRIVING_LICENSE"
+  | "VOTER_ID";
+
+export type Database = {
+  public: {
+    Tables: {
+      homestays: {
+        Row: {
+          id: string;
+          name: string;
+          slug: string;
+          address: string;
+          phone: string;
+          email: string | null;
+          check_in_time: string;
+          check_out_time: string;
+          food_rules_en: string;
+          food_rules_hi: string;
+          food_rules_mr: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          address: string;
+          phone: string;
+          email?: string | null;
+          check_in_time?: string;
+          check_out_time?: string;
+          food_rules_en: string;
+          food_rules_hi: string;
+          food_rules_mr: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          slug?: string;
+          address?: string;
+          phone?: string;
+          email?: string | null;
+          check_in_time?: string;
+          check_out_time?: string;
+          food_rules_en?: string;
+          food_rules_hi?: string;
+          food_rules_mr?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      profiles: {
+        Row: {
+          id: string;
+          full_name: string;
+          phone: string | null;
+          email: string | null;
+          role: UserRole;
+          preferred_language: PreferredLanguage;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          full_name?: string;
+          phone?: string | null;
+          email?: string | null;
+          role?: UserRole;
+          preferred_language?: PreferredLanguage;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          full_name?: string;
+          phone?: string | null;
+          email?: string | null;
+          role?: UserRole;
+          preferred_language?: PreferredLanguage;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      rooms: {
+        Row: {
+          id: string;
+          homestay_id: string;
+          name: string;
+          room_number: string;
+          category: RoomCategory;
+          base_rate_paise: number;
+          extra_adult_rate_paise: number;
+          max_adults: number;
+          max_children: number;
+          amenities: string[];
+          description: string | null;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id: string;
+          name: string;
+          room_number: string;
+          category: RoomCategory;
+          base_rate_paise: number;
+          extra_adult_rate_paise?: number;
+          max_adults?: number;
+          max_children?: number;
+          amenities?: string[];
+          description?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string;
+          name?: string;
+          room_number?: string;
+          category?: RoomCategory;
+          base_rate_paise?: number;
+          extra_adult_rate_paise?: number;
+          max_adults?: number;
+          max_children?: number;
+          amenities?: string[];
+          description?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "rooms_homestay_id_fkey";
+            columns: ["homestay_id"];
+            referencedRelation: "homestays";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      seasonal_pricing: {
+        Row: {
+          id: string;
+          room_id: string;
+          label: string;
+          start_date: string;
+          end_date: string;
+          nightly_rate_paise: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          room_id: string;
+          label: string;
+          start_date: string;
+          end_date: string;
+          nightly_rate_paise: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          room_id?: string;
+          label?: string;
+          start_date?: string;
+          end_date?: string;
+          nightly_rate_paise?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "seasonal_pricing_room_id_fkey";
+            columns: ["room_id"];
+            referencedRelation: "rooms";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      bookings: {
+        Row: {
+          id: string;
+          booking_code: string;
+          homestay_id: string;
+          room_id: string;
+          guest_id: string | null;
+          guest_name: string;
+          guest_phone: string;
+          guest_email: string | null;
+          check_in_date: string;
+          check_out_date: string;
+          adults: number;
+          children: number;
+          status: BookingStatus;
+          source: BookingSource;
+          room_total_paise: number;
+          food_total_paise: number;
+          discount_paise: number;
+          advance_amount_paise: number;
+          advance_paid_paise: number;
+          final_balance_paise: number;
+          idempotency_key: string | null;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string | null;
+          lock_expires_at: string | null;
+          notes: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_code: string;
+          homestay_id: string;
+          room_id: string;
+          guest_id?: string | null;
+          guest_name: string;
+          guest_phone: string;
+          guest_email?: string | null;
+          check_in_date: string;
+          check_out_date: string;
+          adults: number;
+          children?: number;
+          status?: BookingStatus;
+          source?: BookingSource;
+          room_total_paise: number;
+          food_total_paise?: number;
+          discount_paise?: number;
+          advance_amount_paise: number;
+          advance_paid_paise?: number;
+          final_balance_paise?: number;
+          idempotency_key?: string | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          lock_expires_at?: string | null;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_code?: string;
+          homestay_id?: string;
+          room_id?: string;
+          guest_id?: string | null;
+          guest_name?: string;
+          guest_phone?: string;
+          guest_email?: string | null;
+          check_in_date?: string;
+          check_out_date?: string;
+          adults?: number;
+          children?: number;
+          status?: BookingStatus;
+          source?: BookingSource;
+          room_total_paise?: number;
+          food_total_paise?: number;
+          discount_paise?: number;
+          advance_amount_paise?: number;
+          advance_paid_paise?: number;
+          final_balance_paise?: number;
+          idempotency_key?: string | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          lock_expires_at?: string | null;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bookings_homestay_id_fkey";
+            columns: ["homestay_id"];
+            referencedRelation: "homestays";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_room_id_fkey";
+            columns: ["room_id"];
+            referencedRelation: "rooms";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookings_guest_id_fkey";
+            columns: ["guest_id"];
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      guest_kyc_police: {
+        Row: {
+          id: string;
+          booking_id: string;
+          full_name: string;
+          age: number;
+          gender: GuestGender;
+          phone: string;
+          address: string;
+          city: string;
+          state: string;
+          nationality: string;
+          id_type: GuestIdType;
+          id_number_masked: string;
+          coming_from: string;
+          going_to: string;
+          purpose_of_visit: string;
+          verified_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          full_name: string;
+          age: number;
+          gender: GuestGender;
+          phone: string;
+          address: string;
+          city: string;
+          state: string;
+          nationality?: string;
+          id_type: GuestIdType;
+          id_number_masked: string;
+          coming_from: string;
+          going_to: string;
+          purpose_of_visit?: string;
+          verified_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          full_name?: string;
+          age?: number;
+          gender?: GuestGender;
+          phone?: string;
+          address?: string;
+          city?: string;
+          state?: string;
+          nationality?: string;
+          id_type?: GuestIdType;
+          id_number_masked?: string;
+          coming_from?: string;
+          going_to?: string;
+          purpose_of_visit?: string;
+          verified_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "guest_kyc_police_booking_id_fkey";
+            columns: ["booking_id"];
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      food_menu: {
+        Row: {
+          id: string;
+          homestay_id: string;
+          name_en: string;
+          name_hi: string;
+          name_mr: string;
+          description_en: string | null;
+          category: FoodCategory;
+          price_paise: number;
+          is_custom_request: boolean;
+          is_available: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id: string;
+          name_en: string;
+          name_hi: string;
+          name_mr: string;
+          description_en?: string | null;
+          category: FoodCategory;
+          price_paise: number;
+          is_custom_request?: boolean;
+          is_available?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string;
+          name_en?: string;
+          name_hi?: string;
+          name_mr?: string;
+          description_en?: string | null;
+          category?: FoodCategory;
+          price_paise?: number;
+          is_custom_request?: boolean;
+          is_available?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "food_menu_homestay_id_fkey";
+            columns: ["homestay_id"];
+            referencedRelation: "homestays";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      food_orders: {
+        Row: {
+          id: string;
+          booking_id: string;
+          menu_item_id: string | null;
+          item_name_snapshot: string;
+          category: FoodCategory;
+          quantity: number;
+          unit_price_paise: number;
+          total_price_paise: number;
+          is_custom_request: boolean;
+          custom_notes: string | null;
+          meal_slot: MealSlot;
+          scheduled_for: string;
+          status: FoodOrderStatus;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          menu_item_id?: string | null;
+          item_name_snapshot: string;
+          category: FoodCategory;
+          quantity: number;
+          unit_price_paise: number;
+          total_price_paise: number;
+          is_custom_request?: boolean;
+          custom_notes?: string | null;
+          meal_slot: MealSlot;
+          scheduled_for: string;
+          status?: FoodOrderStatus;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          menu_item_id?: string | null;
+          item_name_snapshot?: string;
+          category?: FoodCategory;
+          quantity?: number;
+          unit_price_paise?: number;
+          total_price_paise?: number;
+          is_custom_request?: boolean;
+          custom_notes?: string | null;
+          meal_slot?: MealSlot;
+          scheduled_for?: string;
+          status?: FoodOrderStatus;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "food_orders_booking_id_fkey";
+            columns: ["booking_id"];
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "food_orders_menu_item_id_fkey";
+            columns: ["menu_item_id"];
+            referencedRelation: "food_menu";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      expenses: {
+        Row: {
+          id: string;
+          homestay_id: string;
+          category: ExpenseCategory;
+          description: string;
+          amount_paise: number;
+          expense_date: string;
+          recorded_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id: string;
+          category: ExpenseCategory;
+          description: string;
+          amount_paise: number;
+          expense_date: string;
+          recorded_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string;
+          category?: ExpenseCategory;
+          description?: string;
+          amount_paise?: number;
+          expense_date?: string;
+          recorded_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "expenses_homestay_id_fkey";
+            columns: ["homestay_id"];
+            referencedRelation: "homestays";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expenses_recorded_by_fkey";
+            columns: ["recorded_by"];
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      current_user_role: {
+        Args: Record<PropertyKey, never>;
+        Returns: UserRole;
+      };
+      get_owner_profit_summary: {
+        Args: {
+          p_start_date: string;
+          p_end_date: string;
+        };
+        Returns: {
+          room_revenue_paise: number;
+          food_revenue_paise: number;
+          total_revenue_paise: number;
+          total_expenses_paise: number;
+          net_profit_paise: number;
+        }[];
+      };
+    };
+    Enums: {
+      user_role: UserRole;
+      room_category: RoomCategory;
+      booking_status: BookingStatus;
+      booking_source: BookingSource;
+      food_category: FoodCategory;
+      food_order_status: FoodOrderStatus;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};

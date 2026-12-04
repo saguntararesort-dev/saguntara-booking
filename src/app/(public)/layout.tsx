@@ -1,0 +1,64 @@
+import Link from "next/link";
+
+export default function PublicLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <Link
+            href="/"
+            className="text-lg font-bold tracking-tight text-amber-900"
+          >
+            Saguntara Homestay
+          </Link>
+          <nav
+            aria-label="Primary navigation"
+            className="flex flex-wrap items-center gap-4 text-sm font-medium text-stone-700"
+          >
+            <Link href="/#rooms" className="hover:text-amber-800">
+              Rooms
+            </Link>
+            <Link href="/#malvani-menu" className="hover:text-amber-800">
+              Malvani Menu
+            </Link>
+            <Link href="/my-bookings" className="hover:text-amber-800">
+              My Bookings
+            </Link>
+            <Link href="/contact" className="hover:text-amber-800">
+              Contact
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      <div className="flex-1">{children}</div>
+
+      <footer className="border-t border-stone-200 bg-stone-100 py-8 text-sm text-stone-600">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            &copy; {new Date().getFullYear()} Saguntara Homestay, Konkan. All
+            rights reserved.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <Link href="/contact" className="hover:text-stone-900">
+              Contact Us
+            </Link>
+            <Link href="/cancellation-policy" className="hover:text-stone-900">
+              Cancellation &amp; Refund Policy
+            </Link>
+            <Link href="/terms" className="hover:text-stone-900">
+              Terms &amp; Conditions
+            </Link>
+            <Link href="/privacy" className="hover:text-stone-900">
+              Privacy Policy
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
