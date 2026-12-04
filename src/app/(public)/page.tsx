@@ -84,7 +84,7 @@ export default async function HomePage() {
       const { data: dbRooms } = await client
         .from("rooms")
         .select(
-          "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, max_adults, max_children, amenities, description"
+          "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, max_adults, max_children, amenities, description, image_url"
         )
         .eq("is_active", true)
         .order("base_rate_paise", { ascending: true });

@@ -37,6 +37,7 @@ export const createRoomSchema = z.object({
   maxChildren: z.number().int().min(0).max(10),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).default([]),
   description: z.string().trim().max(500).regex(safeTextRegex).optional(),
+  imageUrl: z.string().trim().url().optional().or(z.literal("")),
 });
 
 export const updateRoomSchema = z.object({
@@ -48,6 +49,7 @@ export const updateRoomSchema = z.object({
   allowAcSwitch: z.boolean().optional(),
   nonAcRatePaise: z.number().int().positive().nullable().optional(),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).optional(),
+  imageUrl: z.string().trim().url().nullable().optional().or(z.literal("")),
 });
 
 export const createMenuItemSchema = z.object({
@@ -75,4 +77,38 @@ export const posAddItemSchema = z.object({
 export const posCheckoutSchema = z.object({
   bookingId: z.string().uuid(),
   discountPaise: z.number().int().min(0).default(0),
+});
+
+export const posUpdateBillSchema = z.object({
+  bookingId: z.string().uuid(),
+  roomTotalPaise: z.number().int().min(0).optional(),
+  discountPaise: z.number().int().min(0).optional(),
+  advancePaidPaise: z.number().int().min(0).optional(),
+});
+
+export const posCustomItemSchema = z.object({
+  bookingId: z.string().uuid(),
+  itemName: z.string().trim().min(2).max(100).regex(safeTextRegex),
+  unitPricePaise: z.number().int().min(0),
+  quantity: z.number().int().min(1).max(20).default(1),
+  mealSlot: z.enum(["BREAKFAST", "LUNCH", "DINNER"]).default("LUNCH"),
+});
+
+export const posRemoveItemSchema = z.object({
+  bookingId: z.string().uuid(),
+  orderId: z.string().uuid(),
+});
+
+export const createMediaSchema = z.object({
+  homestayId: z.string().uuid("Save homestay profile first"),
+  category: z.enum(["ROOMS", "BATHROOM", "BALCONY", "BEACH", "KITCHEN", "VIDEO"]),
+  mediaType: z.enum(["PHOTO", "VIDEO"]),
+  title: z.string().trim().min(2).max(120).regex(safeTextRegex),
+  subtitle: z.string().trim().max(200).regex(safeTextRegex).optional(),
+  mediaUrl: z.string().trim().url("Enter a valid http(s) URL"),
+});
+
+export const toggleMediaSchema = z.object({
+  mediaId: z.string().uuid(),
+  isActive: z.boolean(),
 });

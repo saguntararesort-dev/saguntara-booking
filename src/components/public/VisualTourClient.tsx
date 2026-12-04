@@ -3,60 +3,37 @@
 import Link from "next/link";
 import { useState } from "react";
 
-const SPACES = [
-  {
-    id: "s1",
-    cat: "rooms",
-    title: "Sagarika Courtyard Suite (Room 101)",
-    subtitle: "King bed · AC / Non-AC switchable · Up to 4 Guests",
-    badge: "Rooms",
-  },
-  {
-    id: "s2",
-    cat: "bathroom",
-    title: "Attached Stone Bathroom",
-    subtitle: "24/7 hot water geyser · Fresh cotton towels",
-    badge: "Bathrooms",
-  },
-  {
-    id: "s3",
-    cat: "balcony",
-    title: "Private Palm Balcony & Sit-Out",
-    subtitle: "Shaded cane seating · Morning Konkan tea spot",
-    badge: "Balcony",
-  },
-  {
-    id: "s4",
-    cat: "rooms",
-    title: "Malvani Courtyard Non-AC (Room 102)",
-    subtitle: "Naturally ventilated · Mangalore-tiled roof",
-    badge: "Rooms",
-  },
-  {
-    id: "s5",
-    cat: "beach",
-    title: "Tarkarli Beach (5 Mins Walk)",
-    subtitle: "Clean Konkan shore · Sunset walk & water sports",
-    badge: "Beach",
-  },
-];
+export interface TourMediaItem {
+  id: string;
+  category: "ROOMS" | "BATHROOM" | "BALCONY" | "BEACH" | "KITCHEN" | "VIDEO";
+  media_type: "PHOTO" | "VIDEO";
+  title: string;
+  subtitle: string | null;
+  media_url: string;
+}
 
 const FILTERS = [
-  { key: "all", label: "All Spaces" },
-  { key: "rooms", label: "Rooms" },
-  { key: "bathroom", label: "Bathrooms" },
-  { key: "balcony", label: "Balcony & Sit-Out" },
-  { key: "beach", label: "Tarkarli Beach" },
+  { key: "ALL", label: "All Spaces" },
+  { key: "ROOMS", label: "Rooms" },
+  { key: "BATHROOM", label: "Bathrooms" },
+  { key: "BALCONY", label: "Balcony & Sit-Out" },
+  { key: "BEACH", label: "Tarkarli Beach" },
+  { key: "KITCHEN", label: "Malvani Kitchen" },
+  { key: "VIDEO", label: "Video Walkthroughs" },
 ];
 
-export default function VisualTourClient() {
-  const [activeCat, setActiveCat] = useState("all");
+export default function VisualTourClient({
+  items,
+}: {
+  items: TourMediaItem[];
+}) {
+  const [activeCat, setActiveCat] = useState("ALL");
   const [copied, setCopied] = useState(false);
 
   const visible =
-    activeCat === "all"
-      ? SPACES
-      : SPACES.filter((s) => s.cat === activeCat);
+    activeCat === "ALL"
+      ? items
+      : items.filter((s) => s.category === activeCat);
 
   async function copyLink() {
     try {
@@ -79,8 +56,8 @@ export default function VisualTourClient() {
             Rooms, Bathrooms, Balcony &amp; House Rules
           </h1>
           <p className="text-sm text-[#57534E] dark:text-[#A8A29E]">
-            Everything guests check before booking—dining timings, house rules,
-            and courtyard amenities in one shareable page.
+            Everything guests check before booking—photos, videos, dining
+            timings, and house rules in one shareable page.
           </p>
         </div>
 
@@ -123,17 +100,41 @@ export default function VisualTourClient() {
           {visible.map((space) => (
             <article
               key={space.id}
-              className="rounded-2xl border border-[#E7E5E4] bg-white p-5 shadow-sm dark:border-[#292524] dark:bg-[#1C1917]"
+              className="overflow-hidden rounded-2xl border border-[#E7E5E4] bg-white shadow-sm dark:border-[#292524] dark:bg-[#1C1917]"
             >
-              <span className="inline-block rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#78350F] dark:bg-[#92400E] dark:text-[#FEF3C7]">
-                {space.badge}
-              </span>
-              <h2 className="mt-3 text-base font-bold text-[#1C1917] dark:text-[#F5F5F4]">
-                {space.title}
-              </h2>
-              <p className="mt-1 text-xs text-[#57534E] dark:text-[#A8A29E]">
-                {space.subtitle}
-              </p>
+              {space.media_url && space.media_type === "PHOTO" && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={space.media_url}
+                  alt={space.title}
+                  className="h-48 w-full object-cover"
+                />
+              )}
+              <div className="p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-block rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#78350F] dark:bg-[#92400E] dark:text-[#FEF3C7]">
+                    {space.category}
+                  </span>
+                  {space.media_url && space.media_type === "VIDEO" && (
+                    <a
+                      href={space.media_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg bg-[#92400E] px-3 py-1 text-xs font-semibold text-white"
+                    >
+                      Watch Video
+                    </a>
+                  )}
+                </div>
+                <h2 className="mt-3 text-base font-bold text-[#1C1917] dark:text-[#F5F5F4]">
+                  {space.title}
+                </h2>
+                {space.subtitle && (
+                  <p className="mt-1 text-xs text-[#57534E] dark:text-[#A8A29E]">
+                    {space.subtitle}
+                  </p>
+                )}
+              </div>
             </article>
           ))}
         </div>

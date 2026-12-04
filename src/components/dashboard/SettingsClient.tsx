@@ -34,6 +34,7 @@ interface RoomData {
   max_adults: number;
   max_children: number;
   amenities: string[];
+  image_url?: string | null;
   is_active: boolean;
 }
 
@@ -47,14 +48,26 @@ interface MenuData {
   is_available: boolean;
 }
 
+interface MediaData {
+  id: string;
+  category: "ROOMS" | "BATHROOM" | "BALCONY" | "BEACH" | "KITCHEN" | "VIDEO";
+  media_type: "PHOTO" | "VIDEO";
+  title: string;
+  subtitle: string | null;
+  media_url: string;
+  is_active: boolean;
+}
+
 export default function SettingsClient({
   initialHomestay,
   initialRooms,
   initialMenu,
+  initialMedia = [],
 }: {
   initialHomestay: HomestayData | null;
   initialRooms: RoomData[];
   initialMenu: MenuData[];
+  initialMedia?: MediaData[];
 }) {
   const router = useRouter();
   const [homestayId, setHomestayId] = useState(initialHomestay?.id ?? "");
@@ -117,7 +130,17 @@ export default function SettingsClient({
   const [maxAdults, setMaxAdults] = useState(2);
   const [maxChildren, setMaxChildren] = useState(1);
   const [amenitiesText, setAmenitiesText] = useState("AC, Wi-Fi, Hot Water");
+  const [roomImageUrl, setRoomImageUrl] = useState("");
+  const [editImageUrl, setEditImageUrl] = useState("");
   const [roomMsg, setRoomMsg] = useState<string | null>(null);
+
+  // Media form state
+  const [mediaCategory, setMediaCategory] = useState<MediaData["category"]>("ROOMS");
+  const [mediaType, setMediaType] = useState<"PHOTO" | "VIDEO">("PHOTO");
+  const [mediaTitle, setMediaTitle] = useState("");
+  const [mediaSubtitle, setMediaSubtitle] = useState("");
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [mediaMsg, setMediaMsg] = useState<string | null>(null);
 
   // Menu form state
   const [itemEn, setItemEn] = useState("");
@@ -184,6 +207,7 @@ export default function SettingsClient({
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
+        imageUrl: roomImageUrl || undefined,
       }),
     });
     const data = await res.json();
@@ -193,6 +217,7 @@ export default function SettingsClient({
       setRoomMsg(`Room ${data.room.room_number} added!`);
       setRoomName("");
       setRoomNumber("");
+      setRoomImageUrl("");
       router.refresh();
     }
   }
@@ -216,9 +241,53 @@ export default function SettingsClient({
         nonAcRatePaise: editNonAcRupees
           ? Math.round(Number(editNonAcRupees) * 100)
           : null,
+        imageUrl: editImageUrl || null,
       }),
     });
     setEditingRoomId(null);
+    router.refresh();
+  }
+
+  async function addMedia(e: React.FormEvent) {
+    e.preventDefault();
+    setMediaMsg(null);
+    const res = await fetch("/api/dashboard/settings/media", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        homestayId,
+        category: mediaCategory,
+        mediaType,
+        title: mediaTitle,
+        subtitle: mediaSubtitle || undefined,
+        mediaUrl,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setMediaMsg(data.error ?? "Failed to add photo/video");
+    } else {
+      setMediaMsg(`Added "${data.media.title}" to Visual Tour!`);
+      setMediaTitle("");
+      setMediaSubtitle("");
+      setMediaUrl("");
+      router.refresh();
+    }
+  }
+
+  async function toggleMedia(mediaId: string, isActive: boolean) {
+    await fetch("/api/dashboard/settings/media", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mediaId, isActive }),
+    });
+    router.refresh();
+  }
+
+  async function deleteMedia(mediaId: string) {
+    await fetch(`/api/dashboard/settings/media?id=${encodeURIComponent(mediaId)}`, {
+      method: "DELETE",
+    });
     router.refresh();
   }
 
@@ -473,6 +542,13 @@ export default function SettingsClient({
             onChange={(e) => setAmenitiesText(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
+          <input
+            type="url"
+            placeholder="Room Photo URL (https://...)"
+            value={roomImageUrl}
+            onChange={(e) => setRoomImageUrl(e.target.value)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2"
+          />
           <label className="flex items-center gap-2 text-xs font-medium text-stone-700">
             <input
               type="checkbox"
@@ -537,6 +613,13 @@ export default function SettingsClient({
                       onChange={(e) => setEditNonAcRupees(e.target.value)}
                       className="w-24 rounded border border-stone-300 px-2 py-1 text-xs"
                     />
+                    <input
+                      type="url"
+                      placeholder="Photo URL"
+                      value={editImageUrl}
+                      onChange={(e) => setEditImageUrl(e.target.value)}
+                      className="w-40 rounded border border-stone-300 px-2 py-1 text-xs"
+                    />
                     <button
                       type="button"
                       onClick={() => saveRoomRates(r.id)}
@@ -556,10 +639,11 @@ export default function SettingsClient({
                           ? String(r.non_ac_rate_paise / 100)
                           : ""
                       );
+                      setEditImageUrl(r.image_url ?? "");
                     }}
                     className="rounded border border-stone-300 px-2.5 py-1 text-xs font-semibold text-stone-700"
                   >
-                    Edit Price
+                    Edit Price / Photo
                   </button>
                 )}
                 <button
@@ -664,6 +748,109 @@ export default function SettingsClient({
               >
                 {m.is_available ? "Available" : "Hidden"}
               </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. Property Photos & Videos Tour Manager */}
+      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-stone-900">
+          4. Customize Visual Tour Photos &amp; Videos (/tour)
+        </h2>
+        <form
+          onSubmit={addMedia}
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <select
+            value={mediaCategory}
+            onChange={(e) =>
+              setMediaCategory(e.target.value as MediaData["category"])
+            }
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          >
+            <option value="ROOMS">Rooms</option>
+            <option value="BATHROOM">Bathrooms</option>
+            <option value="BALCONY">Balcony &amp; Sit-Out</option>
+            <option value="BEACH">Tarkarli Beach</option>
+            <option value="KITCHEN">Malvani Kitchen</option>
+            <option value="VIDEO">Video Walkthrough</option>
+          </select>
+          <select
+            value={mediaType}
+            onChange={(e) =>
+              setMediaType(e.target.value as "PHOTO" | "VIDEO")
+            }
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          >
+            <option value="PHOTO">Photo</option>
+            <option value="VIDEO">Video</option>
+          </select>
+          <input
+            type="text"
+            required
+            placeholder="Title (e.g. Private Palm Balcony)"
+            value={mediaTitle}
+            onChange={(e) => setMediaTitle(e.target.value)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="text"
+            placeholder="Subtitle (e.g. Shaded cane seating)"
+            value={mediaSubtitle}
+            onChange={(e) => setMediaSubtitle(e.target.value)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="url"
+            required
+            placeholder="Image or Video URL (https://...)"
+            value={mediaUrl}
+            onChange={(e) => setMediaUrl(e.target.value)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2"
+          />
+          <button
+            type="submit"
+            disabled={!homestayId}
+            className="rounded-lg bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-50 sm:col-span-2 lg:col-span-3"
+          >
+            {homestayId ? "Add Photo / Video to Tour" : "Save Homestay Profile First"}
+          </button>
+        </form>
+        {mediaMsg && (
+          <p className="text-sm font-medium text-emerald-800">{mediaMsg}</p>
+        )}
+
+        <div className="divide-y divide-stone-100">
+          {initialMedia.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+            >
+              <div>
+                <strong>{item.title}</strong> ({item.category} &middot;{" "}
+                {item.media_type})
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleMedia(item.id, !item.is_active)}
+                  className={`rounded px-3 py-1 text-xs font-semibold ${
+                    item.is_active
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-stone-200 text-stone-700"
+                  }`}
+                >
+                  {item.is_active ? "Visible" : "Hidden"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteMedia(item.id)}
+                  className="rounded bg-red-50 px-3 py-1 text-xs font-semibold text-red-700"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
