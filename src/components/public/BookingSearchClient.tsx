@@ -16,6 +16,7 @@ export interface PublicRoomCard {
   max_children: number;
   amenities: string[];
   description: string | null;
+  image_url?: string | null;
   pricing?: {
     nights: number;
     roomTotalPaise: number;
@@ -269,9 +270,17 @@ export default function BookingSearchClient({ initialRooms }: Props) {
           displayedRooms.map((room) => (
             <article
               key={room.id}
-              className="flex flex-col justify-between rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
+              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-[#292524] dark:bg-[#1C1917]"
             >
               <div>
+                {room.image_url && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={room.image_url}
+                    alt={room.name}
+                    className="mb-4 h-48 w-full rounded-2xl object-cover"
+                  />
+                )}
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-xl font-bold text-stone-900">

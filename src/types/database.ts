@@ -143,6 +143,7 @@ export type Database = {
           max_children: number;
           amenities: string[];
           description: string | null;
+          image_url: string | null;
           is_active: boolean;
           created_at: string;
           updated_at: string;
@@ -161,6 +162,7 @@ export type Database = {
           max_children?: number;
           amenities?: string[];
           description?: string | null;
+          image_url?: string | null;
           is_active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -179,6 +181,7 @@ export type Database = {
           max_children?: number;
           amenities?: string[];
           description?: string | null;
+          image_url?: string | null;
           is_active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -572,6 +575,52 @@ export type Database = {
             foreignKeyName: "expenses_recorded_by_fkey";
             columns: ["recorded_by"];
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      property_media: {
+        Row: {
+          id: string;
+          homestay_id: string;
+          category: "ROOMS" | "BATHROOM" | "BALCONY" | "BEACH" | "KITCHEN" | "VIDEO";
+          media_type: "PHOTO" | "VIDEO";
+          title: string;
+          subtitle: string | null;
+          media_url: string;
+          sort_order: number;
+          is_active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id: string;
+          category: "ROOMS" | "BATHROOM" | "BALCONY" | "BEACH" | "KITCHEN" | "VIDEO";
+          media_type: "PHOTO" | "VIDEO";
+          title: string;
+          subtitle?: string | null;
+          media_url: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string;
+          category?: "ROOMS" | "BATHROOM" | "BALCONY" | "BEACH" | "KITCHEN" | "VIDEO";
+          media_type?: "PHOTO" | "VIDEO";
+          title?: string;
+          subtitle?: string | null;
+          media_url?: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "property_media_homestay_id_fkey";
+            columns: ["homestay_id"];
+            referencedRelation: "homestays";
             referencedColumns: ["id"];
           },
         ];

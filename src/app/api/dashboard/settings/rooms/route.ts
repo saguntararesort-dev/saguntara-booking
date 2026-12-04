@@ -40,6 +40,7 @@ export async function POST(request: Request) {
       max_children: d.maxChildren,
       amenities: d.amenities,
       description: d.description ?? null,
+      image_url: d.imageUrl || null,
       is_active: true,
     })
     .select("*")
@@ -74,6 +75,7 @@ export async function PATCH(request: Request) {
   if (typeof d.allowAcSwitch === "boolean") updates.allow_ac_switch = d.allowAcSwitch;
   if (d.nonAcRatePaise !== undefined) updates.non_ac_rate_paise = d.nonAcRatePaise;
   if (d.amenities !== undefined) updates.amenities = d.amenities;
+  if (d.imageUrl !== undefined) updates.image_url = d.imageUrl || null;
 
   const supabase = await createClient();
   const { data, error } = await supabase
