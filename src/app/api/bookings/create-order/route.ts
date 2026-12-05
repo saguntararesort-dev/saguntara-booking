@@ -135,11 +135,17 @@ export async function POST(request: Request) {
 
     const pricing = calculateRoomPricing({
       baseRatePaise: effectiveBaseRate,
+      weekendRatePaise:
+        input.selectedMode === "NON_AC" && room.allow_ac_switch
+          ? null
+          : room.weekend_rate_paise,
       extraAdultRatePaise: room.extra_adult_rate_paise,
       adults: input.adults,
       checkInDate: input.checkInDate,
       checkOutDate: input.checkOutDate,
       seasonalRates: seasonalRates ?? [],
+      discountEnabled: room.discount_enabled,
+      discountPercent: room.discount_percent,
     });
 
     const bookingCode = generateBookingCode();

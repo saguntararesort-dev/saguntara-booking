@@ -32,15 +32,29 @@ export async function POST(request: Request) {
       name: d.name,
       room_number: d.roomNumber,
       category: d.category,
+      bed_type: d.bedType,
+      bathroom_type: d.bathroomType,
+      has_balcony: d.hasBalcony,
       base_rate_paise: d.baseRatePaise,
+      weekend_rate_paise: d.weekendRatePaise ?? null,
       allow_ac_switch: d.allowAcSwitch,
       non_ac_rate_paise: d.nonAcRatePaise ?? null,
+      discount_enabled: d.discountEnabled,
+      discount_percent: d.discountPercent,
       extra_adult_rate_paise: d.extraAdultRatePaise,
       max_adults: d.maxAdults,
       max_children: d.maxChildren,
       amenities: d.amenities,
       description: d.description ?? null,
-      image_url: d.imageUrl || null,
+      image_url: d.photos?.hero || d.imageUrl || null,
+      photos: d.photos
+        ? {
+            hero: d.photos.hero || null,
+            bathroom: d.photos.bathroom || null,
+            balcony: d.photos.balcony || null,
+            gallery: d.photos.gallery ?? [],
+          }
+        : { hero: d.imageUrl || null, bathroom: null, balcony: null, gallery: [] },
       is_active: true,
     })
     .select("*")
@@ -72,8 +86,11 @@ export async function PATCH(request: Request) {
   if (d.name !== undefined) updates.name = d.name;
   if (d.category !== undefined) updates.category = d.category;
   if (d.baseRatePaise !== undefined) updates.base_rate_paise = d.baseRatePaise;
+  if (d.weekendRatePaise !== undefined) updates.weekend_rate_paise = d.weekendRatePaise;
   if (typeof d.allowAcSwitch === "boolean") updates.allow_ac_switch = d.allowAcSwitch;
   if (d.nonAcRatePaise !== undefined) updates.non_ac_rate_paise = d.nonAcRatePaise;
+  if (typeof d.discountEnabled === "boolean") updates.discount_enabled = d.discountEnabled;
+  if (d.discountPercent !== undefined) updates.discount_percent = d.discountPercent;
   if (d.amenities !== undefined) updates.amenities = d.amenities;
   if (d.imageUrl !== undefined) updates.image_url = d.imageUrl || null;
 

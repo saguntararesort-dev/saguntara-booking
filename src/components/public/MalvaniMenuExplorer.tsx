@@ -10,6 +10,12 @@ export interface MenuItemCard {
   name_mr: string;
   name_hi: string;
   price_paise: number;
+  item_type?: string | null;
+  cuisine_type?: string | null;
+  meal_slot?: string | null;
+  unit?: string | null;
+  image_url?: string | null;
+  isPopular?: boolean;
 }
 
 const CATEGORIES = [
@@ -27,6 +33,7 @@ export default function MalvaniMenuExplorer({
 }) {
   const [activeCategory, setActiveCategory] = useState("ALL");
   const [lang, setLang] = useState<"en" | "mr" | "hi">("en");
+  const [selectedDish, setSelectedDish] = useState<MenuItemCard | null>(null);
 
   const filtered =
     activeCategory === "ALL"
@@ -109,14 +116,23 @@ export default function MalvaniMenuExplorer({
                 ? item.name_hi
                 : item.name_en;
           return (
-            <div
+            <button
               key={item.id}
-              className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
+              type="button"
+              onClick={() => setSelectedDish(item)}
+              className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
             >
               <div>
-                <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                  {item.category.replace("_", " ")}
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                    {item.category.replace("_", " ")}
+                  </span>
+                  {item.isPopular && (
+                    <span className="inline-block rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-900">
+                      🔥 Most Ordered
+                    </span>
+                  )}
+                </div>
                 <h3 className="mt-2.5 text-base font-bold text-stone-900">
                   {primaryName}
                 </h3>
@@ -129,13 +145,93 @@ export default function MalvaniMenuExplorer({
                   {formatInr(item.price_paise)}
                 </span>
                 <span className="text-[11px] font-medium text-stone-500">
-                  15h pre-order
+                  {item.meal_slot ? item.meal_slot.replace("_", " ") : "15h pre-order"}
                 </span>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
+
+      {selectedDish && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
+          onClick={() => setSelectedDish(null)}
+        >
+          <div
+            className="flex h-full w-full max-w-md flex-col justify-between overflow-y-auto bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                    {selectedDish.category.replace("_", " ")}
+                  </span>
+                  <h3 className="mt-2 text-2xl font-bold text-stone-900">
+                    {selectedDish.name_en}
+                  </h3>
+                  <p className="text-sm text-stone-600">
+                    {selectedDish.name_mr} &middot; {selectedDish.name_hi}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDish(null)}
+                  className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+                >
+                  Close
+                </button>
+              </div>
+
+              {selectedDish.image_url && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={selectedDish.image_url}
+                  alt={selectedDish.name_en}
+                  className="h-52 w-full rounded-2xl object-cover"
+                />
+              )}
+
+              <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                {selectedDish.cuisine_type && (
+                  <span className="rounded-lg bg-stone-100 px-3 py-1 text-stone-700">
+                    {selectedDish.cuisine_type.replace("_", " ")}
+                  </span>
+                )}
+                {selectedDish.meal_slot && (
+                  <span className="rounded-lg bg-stone-100 px-3 py-1 text-stone-700">
+                    Meal: {selectedDish.meal_slot.replace("_", " ")}
+                  </span>
+                )}
+                <span className="rounded-lg bg-stone-100 px-3 py-1 text-stone-700">
+                  Per {selectedDish.unit ?? "PLATE"}
+                </span>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
+                {ruleText}
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-between border-t border-stone-200 pt-4">
+              <div>
+                <p className="text-xs text-stone-500">Fresh Kitchen Price</p>
+                <p className="text-2xl font-extrabold text-amber-900">
+                  {formatInr(selectedDish.price_paise)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDish(null)}
+                className="rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-900"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

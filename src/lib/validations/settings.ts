@@ -24,20 +24,36 @@ export const homestaySettingsSchema = z.object({
   termsText: z.string().trim().min(5).max(2000).regex(safeTextRegex).optional(),
 });
 
+export const roomPhotosSchema = z.object({
+  hero: z.string().trim().url().nullable().optional().or(z.literal("")),
+  bathroom: z.string().trim().url().nullable().optional().or(z.literal("")),
+  balcony: z.string().trim().url().nullable().optional().or(z.literal("")),
+  gallery: z.array(z.string().trim().url()).default([]),
+});
+
 export const createRoomSchema = z.object({
   homestayId: z.string().uuid("Save homestay profile first"),
   name: z.string().trim().min(2).max(100).regex(safeTextRegex),
   roomNumber: z.string().trim().min(1).max(20).regex(/^[a-zA-Z0-9-]+$/),
   category: z.enum(["AC", "NON_AC"]),
+  bedType: z.enum(["KING", "QUEEN", "TWIN", "EXTRA_MATTRESS"]).default("QUEEN"),
+  bathroomType: z
+    .enum(["ATTACHED_WESTERN", "ATTACHED_INDIAN"])
+    .default("ATTACHED_WESTERN"),
+  hasBalcony: z.boolean().default(false),
   baseRatePaise: z.number().int().positive(),
+  weekendRatePaise: z.number().int().positive().nullable().optional(),
   allowAcSwitch: z.boolean().default(true),
   nonAcRatePaise: z.number().int().positive().nullable().optional(),
+  discountEnabled: z.boolean().default(false),
+  discountPercent: z.number().int().min(0).max(80).default(0),
   extraAdultRatePaise: z.number().int().min(0).default(0),
   maxAdults: z.number().int().min(1).max(10),
   maxChildren: z.number().int().min(0).max(10),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).default([]),
   description: z.string().trim().max(500).regex(safeTextRegex).optional(),
   imageUrl: z.string().trim().url().optional().or(z.literal("")),
+  photos: roomPhotosSchema.optional(),
 });
 
 export const updateRoomSchema = z.object({
@@ -46,8 +62,11 @@ export const updateRoomSchema = z.object({
   name: z.string().trim().min(2).max(100).regex(safeTextRegex).optional(),
   category: z.enum(["AC", "NON_AC"]).optional(),
   baseRatePaise: z.number().int().positive().optional(),
+  weekendRatePaise: z.number().int().positive().nullable().optional(),
   allowAcSwitch: z.boolean().optional(),
   nonAcRatePaise: z.number().int().positive().nullable().optional(),
+  discountEnabled: z.boolean().optional(),
+  discountPercent: z.number().int().min(0).max(80).optional(),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).optional(),
   imageUrl: z.string().trim().url().nullable().optional().or(z.literal("")),
 });
@@ -60,11 +79,44 @@ export const createMenuItemSchema = z.object({
   descriptionEn: z.string().trim().max(300).regex(safeTextRegex).optional(),
   category: z.enum(["FISH", "CHICKEN", "VEG", "MALVANI_NASHTA"]),
   pricePaise: z.number().int().min(0),
+  itemType: z.enum(["IN_HOUSE", "RETAIL", "OUTSOURCED"]).default("IN_HOUSE"),
+  cuisineType: z
+    .enum(["MALVANI_AUTHENTIC", "INDIAN", "CHINESE", "BEVERAGE", "OTHER"])
+    .nullable()
+    .optional(),
+  mealSlot: z
+    .enum(["NASHTA", "LUNCH", "DINNER", "SNACKS", "ALL_DAY"])
+    .nullable()
+    .optional(),
+  unit: z.enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK"]).default("PLATE"),
+  purchasePricePaise: z.number().int().min(0).default(0),
+  currentStock: z.number().int().min(0).default(0),
+  lowStockLimit: z.number().int().min(0).default(5),
+  supplierName: z.string().trim().max(120).regex(safeTextRegex).optional(),
+  imageUrl: z.string().trim().url().optional().or(z.literal("")),
+  showOnBookingSite: z.boolean().default(true),
 });
 
 export const toggleMenuItemSchema = z.object({
   menuItemId: z.string().uuid(),
-  isAvailable: z.boolean(),
+  isAvailable: z.boolean().optional(),
+  showOnBookingSite: z.boolean().optional(),
+});
+
+export const customAmenitySchema = z.object({
+  homestayId: z.string().uuid(),
+  label: z.string().trim().min(2).max(40).regex(safeTextRegex),
+});
+
+export const wasteLogSchema = z.object({
+  homestayId: z.string().uuid(),
+  menuItemId: z.string().uuid(),
+  logDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  orderedQty: z.number().int().min(0).default(0),
+  billedQty: z.number().int().min(0).default(0),
+  wastedQty: z.number().int().min(0),
+  homeUseQty: z.number().int().min(0),
+  notes: z.string().trim().max(200).regex(safeTextRegex).optional(),
 });
 
 export const posAddItemSchema = z.object({
@@ -72,6 +124,8 @@ export const posAddItemSchema = z.object({
   menuItemId: z.string().uuid(),
   quantity: z.number().int().min(1).max(20).default(1),
   mealSlot: z.enum(["BREAKFAST", "LUNCH", "DINNER"]).default("LUNCH"),
+  unitPriceOverridePaise: z.number().int().min(0).optional(),
+  overrideNote: z.string().trim().max(150).regex(safeTextRegex).optional(),
 });
 
 export const posCheckoutSchema = z.object({
