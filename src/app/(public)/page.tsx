@@ -6,6 +6,10 @@ import MalvaniMenuExplorer, {
 } from "@/components/public/MalvaniMenuExplorer";
 import GuestFaqAndReviews from "@/components/public/GuestFaqAndReviews";
 import { createServiceClient } from "@/lib/supabase/server";
+import {
+  getTopPopularIdsByCategory,
+  type MenuSalesStat,
+} from "@/services/inventory";
 
 export const dynamic = "force-dynamic";
 
@@ -84,22 +88,56 @@ export default async function HomePage() {
       const { data: dbRooms } = await client
         .from("rooms")
         .select(
-          "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, max_adults, max_children, amenities, description, image_url"
+          "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, max_adults, max_children, amenities, description, image_url, bed_type, bathroom_type, has_balcony, weekend_rate_paise, discount_enabled, discount_percent, photos"
         )
         .eq("is_active", true)
         .order("base_rate_paise", { ascending: true });
 
       if (dbRooms && dbRooms.length > 0) {
-        rooms = dbRooms;
+        rooms = dbRooms as unknown as PublicRoomCard[];
       }
 
       const { data: dbMenu } = await client
         .from("food_menu")
-        .select("id, category, name_en, name_mr, name_hi, price_paise")
-        .eq("is_available", true);
+        .select(
+          "id, category, name_en, name_mr, name_hi, price_paise, item_type, cuisine_type, meal_slot, unit, image_url"
+        )
+        .eq("is_available", true)
+        .eq("show_on_booking_site", true);
 
       if (dbMenu && dbMenu.length > 0) {
-        menuItems = dbMenu;
+        const now = Date.now();
+        const thirtyDaysAgoIso = new Date(now - 30 * 86400000).toISOString();
+        const ninetyDaysAgoIso = new Date(now - 90 * 86400000).toISOString();
+        const { data: recentOrders } = await client
+          .from("food_orders")
+          .select("menu_item_id, quantity, created_at")
+          .gte("created_at", ninetyDaysAgoIso);
+
+        const agg = new Map<string, MenuSalesStat>();
+        for (const o of recentOrders ?? []) {
+          if (!o.menu_item_id) continue;
+          const cur = agg.get(o.menu_item_id) ?? {
+            menuItemId: o.menu_item_id,
+            unitsSold30d: 0,
+            unitsSold90d: 0,
+          };
+          const qty = o.quantity ?? 1;
+          cur.unitsSold90d += qty;
+          if (o.created_at >= thirtyDaysAgoIso) {
+            cur.unitsSold30d += qty;
+          }
+          agg.set(o.menu_item_id, cur);
+        }
+
+        const popularIds = getTopPopularIdsByCategory(
+          dbMenu,
+          Array.from(agg.values())
+        );
+        menuItems = dbMenu.map((item) => ({
+          ...item,
+          isPopular: popularIds.has(item.id),
+        }));
       }
     } catch {
       // Fallback to static preview data if DB is not yet migrated

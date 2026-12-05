@@ -13,22 +13,31 @@ export default async function SettingsPage() {
   }
 
   const supabase = await createClient();
-  const [{ data: homestay }, { data: rooms }, { data: menu }, { data: media }] =
-    await Promise.all([
-      supabase.from("homestays").select("*").limit(1).maybeSingle(),
-      supabase
-        .from("rooms")
-        .select("*")
-        .order("room_number", { ascending: true }),
-      supabase
-        .from("food_menu")
-        .select("*")
-        .order("category", { ascending: true }),
-      supabase
-        .from("property_media")
-        .select("*")
-        .order("created_at", { ascending: false }),
-    ]);
+  const [
+    { data: homestay },
+    { data: rooms },
+    { data: menu },
+    { data: media },
+    { data: customAmenities },
+  ] = await Promise.all([
+    supabase.from("homestays").select("*").limit(1).maybeSingle(),
+    supabase
+      .from("rooms")
+      .select("*")
+      .order("room_number", { ascending: true }),
+    supabase
+      .from("food_menu")
+      .select("*")
+      .order("category", { ascending: true }),
+    supabase
+      .from("property_media")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("custom_amenities")
+      .select("id, label")
+      .order("label", { ascending: true }),
+  ]);
 
   return (
     <SettingsClient
@@ -36,6 +45,7 @@ export default async function SettingsPage() {
       initialRooms={rooms ?? []}
       initialMenu={menu ?? []}
       initialMedia={media ?? []}
+      initialCustomAmenities={customAmenities ?? []}
     />
   );
 }

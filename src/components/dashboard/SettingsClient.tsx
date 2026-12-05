@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
-import type { FoodCategory, RoomCategory } from "@/types/database";
+import type { RoomCategory } from "@/types/database";
+import RoomWizard from "./RoomWizard";
+import InventoryManager, { type InventoryMenuItem } from "./InventoryManager";
 
 interface HomestayData {
   id: string;
@@ -38,16 +40,6 @@ interface RoomData {
   is_active: boolean;
 }
 
-interface MenuData {
-  id: string;
-  name_en: string;
-  name_hi: string;
-  name_mr: string;
-  category: FoodCategory;
-  price_paise: number;
-  is_available: boolean;
-}
-
 interface MediaData {
   id: string;
   category: "ROOMS" | "BATHROOM" | "BALCONY" | "BEACH" | "KITCHEN" | "VIDEO";
@@ -63,11 +55,13 @@ export default function SettingsClient({
   initialRooms,
   initialMenu,
   initialMedia = [],
+  initialCustomAmenities = [],
 }: {
   initialHomestay: HomestayData | null;
   initialRooms: RoomData[];
-  initialMenu: MenuData[];
+  initialMenu: InventoryMenuItem[];
   initialMedia?: MediaData[];
+  initialCustomAmenities?: { id: string; label: string }[];
 }) {
   const router = useRouter();
   const [homestayId, setHomestayId] = useState(initialHomestay?.id ?? "");
@@ -116,23 +110,11 @@ export default function SettingsClient({
   );
   const [hsMsg, setHsMsg] = useState<string | null>(null);
 
-  // Room form state
-  const [roomName, setRoomName] = useState("");
-  const [roomNumber, setRoomNumber] = useState("");
-  const [roomCategory, setRoomCategory] = useState<RoomCategory>("AC");
-  const [baseRateRupees, setBaseRateRupees] = useState("3200");
-  const [allowAcSwitch, setAllowAcSwitch] = useState(true);
-  const [nonAcRateRupees, setNonAcRateRupees] = useState("2200");
+  // Room inline quick-edit state
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
   const [editRateRupees, setEditRateRupees] = useState("");
   const [editNonAcRupees, setEditNonAcRupees] = useState("");
-  const [extraAdultRupees, setExtraAdultRupees] = useState("600");
-  const [maxAdults, setMaxAdults] = useState(2);
-  const [maxChildren, setMaxChildren] = useState(1);
-  const [amenitiesText, setAmenitiesText] = useState("AC, Wi-Fi, Hot Water");
-  const [roomImageUrl, setRoomImageUrl] = useState("");
   const [editImageUrl, setEditImageUrl] = useState("");
-  const [roomMsg, setRoomMsg] = useState<string | null>(null);
 
   // Media form state
   const [mediaCategory, setMediaCategory] = useState<MediaData["category"]>("ROOMS");
@@ -141,14 +123,6 @@ export default function SettingsClient({
   const [mediaSubtitle, setMediaSubtitle] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaMsg, setMediaMsg] = useState<string | null>(null);
-
-  // Menu form state
-  const [itemEn, setItemEn] = useState("");
-  const [itemHi, setItemHi] = useState("");
-  const [itemMr, setItemMr] = useState("");
-  const [itemCategory, setItemCategory] = useState<FoodCategory>("FISH");
-  const [itemPriceRupees, setItemPriceRupees] = useState("450");
-  const [menuMsg, setMenuMsg] = useState<string | null>(null);
 
   async function saveHomestay(e: React.FormEvent) {
     e.preventDefault();
@@ -179,45 +153,6 @@ export default function SettingsClient({
     } else {
       setHomestayId(data.homestay.id);
       setHsMsg("Homestay settings saved!");
-      router.refresh();
-    }
-  }
-
-  async function addRoom(e: React.FormEvent) {
-    e.preventDefault();
-    setRoomMsg(null);
-    const res = await fetch("/api/dashboard/settings/rooms", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        homestayId,
-        name: roomName,
-        roomNumber,
-        category: roomCategory,
-        baseRatePaise: Math.round(Number(baseRateRupees) * 100),
-        allowAcSwitch,
-        nonAcRatePaise:
-          allowAcSwitch && nonAcRateRupees
-            ? Math.round(Number(nonAcRateRupees) * 100)
-            : null,
-        extraAdultRatePaise: Math.round(Number(extraAdultRupees) * 100),
-        maxAdults,
-        maxChildren,
-        amenities: amenitiesText
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        imageUrl: roomImageUrl || undefined,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setRoomMsg(data.error ?? "Failed to add room");
-    } else {
-      setRoomMsg(`Room ${data.room.room_number} added!`);
-      setRoomName("");
-      setRoomNumber("");
-      setRoomImageUrl("");
       router.refresh();
     }
   }
@@ -287,42 +222,6 @@ export default function SettingsClient({
   async function deleteMedia(mediaId: string) {
     await fetch(`/api/dashboard/settings/media?id=${encodeURIComponent(mediaId)}`, {
       method: "DELETE",
-    });
-    router.refresh();
-  }
-
-  async function addMenuItem(e: React.FormEvent) {
-    e.preventDefault();
-    setMenuMsg(null);
-    const res = await fetch("/api/dashboard/settings/menu", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        homestayId,
-        nameEn: itemEn,
-        nameHi: itemHi,
-        nameMr: itemMr,
-        category: itemCategory,
-        pricePaise: Math.round(Number(itemPriceRupees) * 100),
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setMenuMsg(data.error ?? "Failed to add menu item");
-    } else {
-      setMenuMsg(`Added "${data.menuItem.name_en}"!`);
-      setItemEn("");
-      setItemHi("");
-      setItemMr("");
-      router.refresh();
-    }
-  }
-
-  async function toggleMenuItem(menuItemId: string, isAvailable: boolean) {
-    await fetch("/api/dashboard/settings/menu", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ menuItemId, isAvailable }),
     });
     router.refresh();
   }
@@ -470,114 +369,12 @@ export default function SettingsClient({
       {/* 2. Rooms Management */}
       <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-stone-900">
-          2. Add &amp; Manage Rooms (AC / Non-AC)
+          2. Add &amp; Manage Rooms (3-Step Wizard + AC / Non-AC)
         </h2>
-        <form
-          onSubmit={addRoom}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          <input
-            type="text"
-            required
-            placeholder="Room Name (e.g. Konkan Breeze)"
-            value={roomName}
-            onChange={(e) => setRoomName(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Room # (e.g. 101)"
-            value={roomNumber}
-            onChange={(e) => setRoomNumber(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <select
-            value={roomCategory}
-            onChange={(e) => setRoomCategory(e.target.value as RoomCategory)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          >
-            <option value="AC">AC</option>
-            <option value="NON_AC">Non-AC</option>
-          </select>
-          <input
-            type="number"
-            required
-            min={100}
-            placeholder="Nightly Rate (INR)"
-            value={baseRateRupees}
-            onChange={(e) => setBaseRateRupees(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="number"
-            min={0}
-            placeholder="Extra Adult Rate (INR)"
-            value={extraAdultRupees}
-            onChange={(e) => setExtraAdultRupees(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="number"
-            min={1}
-            max={10}
-            placeholder="Max Adults"
-            value={maxAdults}
-            onChange={(e) => setMaxAdults(Number(e.target.value))}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="number"
-            min={0}
-            max={10}
-            placeholder="Max Children"
-            value={maxChildren}
-            onChange={(e) => setMaxChildren(Number(e.target.value))}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            placeholder="Amenities (comma-separated)"
-            value={amenitiesText}
-            onChange={(e) => setAmenitiesText(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="url"
-            placeholder="Room Photo URL (https://...)"
-            value={roomImageUrl}
-            onChange={(e) => setRoomImageUrl(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2"
-          />
-          <label className="flex items-center gap-2 text-xs font-medium text-stone-700">
-            <input
-              type="checkbox"
-              checked={allowAcSwitch}
-              onChange={(e) => setAllowAcSwitch(e.target.checked)}
-            />
-            Allow Customer AC &harr; Non-AC Switch
-          </label>
-          {allowAcSwitch && (
-            <input
-              type="number"
-              min={100}
-              placeholder="Low-Cost Non-AC Rate (INR)"
-              value={nonAcRateRupees}
-              onChange={(e) => setNonAcRateRupees(e.target.value)}
-              className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-            />
-          )}
-          <button
-            type="submit"
-            disabled={!homestayId}
-            className="rounded-lg bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-50 sm:col-span-2 lg:col-span-4"
-          >
-            {homestayId ? "Add Room" : "Save Homestay Profile Above First"}
-          </button>
-        </form>
-        {roomMsg && (
-          <p className="text-sm font-medium text-emerald-800">{roomMsg}</p>
-        )}
+        <RoomWizard
+          homestayId={homestayId}
+          customAmenities={initialCustomAmenities}
+        />
 
         <div className="divide-y divide-stone-100">
           {initialRooms.map((r) => (
@@ -663,95 +460,8 @@ export default function SettingsClient({
         </div>
       </section>
 
-      {/* 3. Malvani Food Menu & Services */}
-      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-stone-900">
-          3. Add &amp; Manage Malvani Food Menu / Services
-        </h2>
-        <form
-          onSubmit={addMenuItem}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
-        >
-          <input
-            type="text"
-            required
-            placeholder="Name (English)"
-            value={itemEn}
-            onChange={(e) => setItemEn(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Name (Hindi)"
-            value={itemHi}
-            onChange={(e) => setItemHi(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Name (Marathi)"
-            value={itemMr}
-            onChange={(e) => setItemMr(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <select
-            value={itemCategory}
-            onChange={(e) => setItemCategory(e.target.value as FoodCategory)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          >
-            <option value="FISH">Fish</option>
-            <option value="CHICKEN">Chicken</option>
-            <option value="VEG">Veg</option>
-            <option value="MALVANI_NASHTA">Malvani Nashta</option>
-          </select>
-          <input
-            type="number"
-            required
-            min={0}
-            placeholder="Price (INR)"
-            value={itemPriceRupees}
-            onChange={(e) => setItemPriceRupees(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={!homestayId}
-            className="rounded-lg bg-amber-800 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-50 sm:col-span-2 lg:col-span-5"
-          >
-            {homestayId ? "Add Menu Item" : "Save Homestay Profile Above First"}
-          </button>
-        </form>
-        {menuMsg && (
-          <p className="text-sm font-medium text-emerald-800">{menuMsg}</p>
-        )}
-
-        <div className="divide-y divide-stone-100">
-          {initialMenu.map((m) => (
-            <div
-              key={m.id}
-              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
-            >
-              <div>
-                <strong>{m.name_en}</strong> ({m.category}) &middot;{" "}
-                {formatInr(m.price_paise)}
-              </div>
-              <button
-                type="button"
-                onClick={() => toggleMenuItem(m.id, !m.is_available)}
-                className={`rounded px-3 py-1 text-xs font-semibold ${
-                  m.is_available
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-stone-200 text-stone-700"
-                }`}
-              >
-                {m.is_available ? "Available" : "Hidden"}
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* 3. Polymorphic Inventory, Malvani Menu & Daily Waste Logger */}
+      <InventoryManager homestayId={homestayId} items={initialMenu} />
 
       {/* 4. Property Photos & Videos Tour Manager */}
       <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">

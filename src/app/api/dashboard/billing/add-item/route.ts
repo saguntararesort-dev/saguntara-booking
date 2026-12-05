@@ -16,7 +16,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const { bookingId, menuItemId, quantity, mealSlot } = parsed.data;
+  const {
+    bookingId,
+    menuItemId,
+    quantity,
+    mealSlot,
+    unitPriceOverridePaise,
+    overrideNote,
+  } = parsed.data;
   const serviceClient = createServiceClient();
 
   const [{ data: booking }, { data: menuItem }] = await Promise.all([
@@ -29,7 +36,7 @@ export async function POST(request: Request) {
       .maybeSingle(),
     serviceClient
       .from("food_menu")
-      .select("id, name_en, category, price_paise")
+      .select("id, name_en, category, price_paise, item_type, current_stock")
       .eq("id", menuItemId)
       .maybeSingle(),
   ]);
@@ -41,7 +48,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const totalPricePaise = menuItem.price_paise * quantity;
+  const unitPricePaise = unitPriceOverridePaise ?? menuItem.price_paise;
+  const totalPricePaise = unitPricePaise * quantity;
 
   const { data: order, error: insertError } = await serviceClient
     .from("food_orders")
@@ -51,8 +59,9 @@ export async function POST(request: Request) {
       item_name_snapshot: menuItem.name_en,
       category: menuItem.category,
       quantity,
-      unit_price_paise: menuItem.price_paise,
+      unit_price_paise: unitPricePaise,
       total_price_paise: totalPricePaise,
+      custom_notes: overrideNote ?? null,
       meal_slot: mealSlot,
       scheduled_for: new Date().toISOString(),
       status: "SERVED",
@@ -65,6 +74,15 @@ export async function POST(request: Request) {
       { error: "Failed to add item to bill" },
       { status: 500 }
     );
+  }
+
+  // Auto-deduct stock for RETAIL items
+  if (menuItem.item_type === "RETAIL") {
+    const nextStock = Math.max(0, menuItem.current_stock - quantity);
+    await serviceClient
+      .from("food_menu")
+      .update({ current_stock: nextStock })
+      .eq("id", menuItem.id);
   }
 
   const newFoodTotal = booking.food_total_paise + totalPricePaise;

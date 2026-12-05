@@ -18,8 +18,22 @@ export interface PublicRoomCard {
   amenities: string[];
   description: string | null;
   image_url?: string | null;
+  bed_type?: string;
+  bathroom_type?: string;
+  has_balcony?: boolean;
+  weekend_rate_paise?: number | null;
+  discount_enabled?: boolean;
+  discount_percent?: number;
+  photos?: {
+    hero?: string | null;
+    bathroom?: string | null;
+    balcony?: string | null;
+    gallery?: string[];
+  };
   pricing?: {
     nights: number;
+    originalTotalPaise?: number;
+    discountTotalPaise?: number;
     roomTotalPaise: number;
     advanceAmountPaise: number;
   };
@@ -53,6 +67,9 @@ export default function BookingSearchClient({ initialRooms }: Props) {
   const [roomModes, setRoomModes] = useState<Record<string, "AC" | "NON_AC">>(
     {}
   );
+  const [photoTabs, setPhotoTabs] = useState<
+    Record<string, "hero" | "bathroom" | "balcony">
+  >({});
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -270,40 +287,106 @@ export default function BookingSearchClient({ initialRooms }: Props) {
             adjusting dates or guest count.
           </p>
         ) : (
-          displayedRooms.map((room) => (
-            <article
-              key={room.id}
-              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-[#292524] dark:bg-[#1C1917]"
-            >
-              <div>
-                {room.image_url && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={room.image_url}
-                    alt={room.name}
-                    className="mb-4 h-48 w-full rounded-2xl object-cover"
-                  />
-                )}
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-xl font-bold text-stone-900">
-                      {room.name}
-                    </h3>
-                    <p className="mt-0.5 text-xs text-stone-500">
-                      Room {room.room_number} &middot; Up to {room.max_adults}{" "}
-                      adults, {room.max_children} children
-                    </p>
+          displayedRooms.map((room) => {
+            const heroPhoto = room.photos?.hero || room.image_url || null;
+            const bathPhoto = room.photos?.bathroom || null;
+            const balconyPhoto = room.photos?.balcony || null;
+            const availablePhotoTabs = [
+              ...(heroPhoto ? ([["hero", "Room", heroPhoto]] as const) : []),
+              ...(bathPhoto
+                ? ([["bathroom", "Bathroom", bathPhoto]] as const)
+                : []),
+              ...(balconyPhoto
+                ? ([["balcony", "Balcony", balconyPhoto]] as const)
+                : []),
+            ];
+            const currentTab = photoTabs[room.id] ?? "hero";
+            const activePhotoUrl =
+              availablePhotoTabs.find(([k]) => k === currentTab)?.[2] ??
+              availablePhotoTabs[0]?.[2] ??
+              null;
+
+            return (
+              <article
+                key={room.id}
+                className="flex flex-col justify-between overflow-hidden rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md dark:border-[#292524] dark:bg-[#1C1917]"
+              >
+                <div>
+                  {activePhotoUrl && (
+                    <div className="mb-4 space-y-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={activePhotoUrl}
+                        alt={`${room.name} (${currentTab})`}
+                        className="h-48 w-full rounded-2xl object-cover"
+                      />
+                      {availablePhotoTabs.length > 1 && (
+                        <div className="flex gap-1.5">
+                          {availablePhotoTabs.map(([key, label]) => (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() =>
+                                setPhotoTabs((prev) => ({
+                                  ...prev,
+                                  [room.id]: key,
+                                }))
+                              }
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                currentTab === key
+                                  ? "bg-amber-800 text-white"
+                                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-xl font-bold text-stone-900">
+                        {room.name}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-stone-500">
+                        Room {room.room_number} &middot; Up to {room.max_adults}{" "}
+                        adults, {room.max_children} children
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        room.category === "AC"
+                          ? "bg-sky-100 text-sky-800"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      {room.category === "AC" ? "AC Suite" : "Non-AC"}
+                    </span>
                   </div>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold ${
-                      room.category === "AC"
-                        ? "bg-sky-100 text-sky-800"
-                        : "bg-emerald-100 text-emerald-800"
-                    }`}
-                  >
-                    {room.category === "AC" ? "AC Suite" : "Non-AC"}
-                  </span>
-                </div>
+
+                  {(room.bed_type || room.bathroom_type || room.has_balcony) && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-semibold text-amber-900">
+                      {room.bed_type && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5">
+                          {room.bed_type.replace(/_/g, " ")} Bed
+                        </span>
+                      )}
+                      {room.bathroom_type && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5">
+                          {room.bathroom_type === "ATTACHED_WESTERN"
+                            ? "Western Bath"
+                            : "Indian Bath"}
+                        </span>
+                      )}
+                      {room.has_balcony && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5">
+                          Private Balcony
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                 {room.description && (
                   <p className="mt-3 text-sm leading-relaxed text-stone-600">
@@ -368,19 +451,35 @@ export default function BookingSearchClient({ initialRooms }: Props) {
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-xl font-extrabold text-stone-900">
-                      {formatInr(
-                        (roomModes[room.id] ?? room.category) === "NON_AC" &&
-                          room.non_ac_rate_paise
-                          ? room.non_ac_rate_paise
-                          : room.base_rate_paise
-                      )}{" "}
-                      <span className="text-xs font-normal text-stone-500">
-                        / night
-                      </span>
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xl font-extrabold text-stone-900">
+                        {formatInr(
+                          (roomModes[room.id] ?? room.category) === "NON_AC" &&
+                            room.non_ac_rate_paise
+                            ? room.non_ac_rate_paise
+                            : room.base_rate_paise
+                        )}{" "}
+                        <span className="text-xs font-normal text-stone-500">
+                          / night
+                        </span>
+                      </p>
+                      {room.discount_enabled &&
+                      room.discount_percent &&
+                      room.discount_percent > 0 ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                          Save {room.discount_percent}%
+                        </span>
+                      ) : null}
+                    </div>
                     {room.pricing ? (
                       <p className="mt-0.5 text-xs font-semibold text-amber-800">
+                        {room.pricing.originalTotalPaise &&
+                        room.pricing.originalTotalPaise >
+                          room.pricing.roomTotalPaise ? (
+                          <span className="mr-1.5 text-stone-400 line-through">
+                            {formatInr(room.pricing.originalTotalPaise)}
+                          </span>
+                        ) : null}
                         {room.pricing.nights} nights: Total{" "}
                         {formatInr(room.pricing.roomTotalPaise)} &middot; 50%
                         Advance {formatInr(room.pricing.advanceAmountPaise)}
@@ -405,7 +504,8 @@ export default function BookingSearchClient({ initialRooms }: Props) {
                 </div>
               </div>
             </article>
-          ))
+            );
+          })
         )}
       </div>
 

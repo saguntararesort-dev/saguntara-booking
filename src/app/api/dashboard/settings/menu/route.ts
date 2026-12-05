@@ -5,9 +5,10 @@ import {
   toggleMenuItemSchema,
 } from "@/lib/validations/settings";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
 
 export async function POST(request: Request) {
-  const auth = await authorizeApiRole(["owner"]);
+  const auth = await authorizeApiRole(["owner", "manager"]);
   if (!auth.ok) return auth.response;
 
   const rawBody = await request.json().catch(() => null);
@@ -34,6 +35,16 @@ export async function POST(request: Request) {
       description_en: d.descriptionEn ?? null,
       category: d.category,
       price_paise: d.pricePaise,
+      item_type: d.itemType,
+      cuisine_type: d.cuisineType ?? null,
+      meal_slot: d.mealSlot ?? null,
+      unit: d.unit,
+      purchase_price_paise: d.purchasePricePaise,
+      current_stock: d.currentStock,
+      low_stock_limit: d.lowStockLimit,
+      supplier_name: d.supplierName ?? null,
+      image_url: d.imageUrl || null,
+      show_on_booking_site: d.showOnBookingSite,
       is_available: true,
     })
     .select("*")
@@ -47,7 +58,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await authorizeApiRole(["owner"]);
+  const auth = await authorizeApiRole(["owner", "manager"]);
   if (!auth.ok) return auth.response;
 
   const rawBody = await request.json().catch(() => null);
@@ -59,10 +70,18 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const updates: Database["public"]["Tables"]["food_menu"]["Update"] = {};
+  if (typeof parsed.data.isAvailable === "boolean") {
+    updates.is_available = parsed.data.isAvailable;
+  }
+  if (typeof parsed.data.showOnBookingSite === "boolean") {
+    updates.show_on_booking_site = parsed.data.showOnBookingSite;
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("food_menu")
-    .update({ is_available: parsed.data.isAvailable })
+    .update(updates)
     .eq("id", parsed.data.menuItemId)
     .select("*")
     .single();
