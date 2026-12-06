@@ -8,3 +8,165 @@
   --font-body: "Poppins", "Noto Sans Devanagari", system-ui, sans-serif;
   --font-mono: "Red Hat Mono", ui-monospace, monospace;
 }
+
+/* Soft, eye-friendly Night Mode across all pages, cards, badges, and form fields */
+html.dark {
+  color-scheme: dark;
+}
+
+:where(.dark) .bg-white {
+  background-color: #1c1917;
+}
+
+:where(.dark) .bg-stone-50,
+:where(.dark) .bg-\[\#FAFAF9\],
+:where(.dark) .bg-\[\#F5F5F4\] {
+  background-color: #161412;
+}
+
+:where(.dark) .bg-stone-100,
+:where(.dark) .bg-\[\#E7E5E4\] {
+  background-color: #292524;
+}
+
+:where(.dark) .bg-stone-200 {
+  background-color: #35302e;
+}
+
+:where(.dark) .bg-stone-900 {
+  background-color: #44403c;
+}
+
+:where(.dark) .text-stone-900,
+:where(.dark) .text-stone-800,
+:where(.dark) .text-\[\#1C1917\] {
+  color: #f5f5f4;
+}
+
+:where(.dark) .text-stone-700 {
+  color: #e7e5e4;
+}
+
+:where(.dark) .text-stone-600,
+:where(.dark) .text-\[\#57534E\] {
+  color: #d6d3d1;
+}
+
+:where(.dark) .text-stone-500,
+:where(.dark) .text-stone-400 {
+  color: #a8a29e;
+}
+
+:where(.dark) .border-stone-100,
+:where(.dark) .border-stone-200,
+:where(.dark) .border-\[\#E7E5E4\] {
+  border-color: #2e2926;
+}
+
+:where(.dark) .border-stone-300 {
+  border-color: #44403c;
+}
+
+:where(.dark) .divide-stone-100 > :not(:last-child),
+:where(.dark) .divide-stone-200 > :not(:last-child) {
+  border-color: #2e2926;
+}
+
+/* Form controls in Night Mode: soft charcoal surface + crisp readable text */
+:where(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+:where(.dark) select,
+:where(.dark) textarea {
+  background-color: #24201e;
+  color: #f5f5f4;
+  border-color: #44403c;
+}
+
+:where(.dark) input::placeholder,
+:where(.dark) textarea::placeholder {
+  color: #a8a29e;
+  opacity: 1;
+}
+
+:where(.dark) input:not([type="checkbox"]):not([type="radio"]):focus,
+:where(.dark) select:focus,
+:where(.dark) textarea:focus {
+  border-color: #f59e0b;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+}
+
+/* Soft tinted status badges & callout banners in Night Mode */
+:where(.dark) .bg-amber-50,
+:where(.dark) .bg-amber-100 {
+  background-color: rgba(180, 83, 9, 0.2);
+}
+
+:where(.dark) .from-amber-50 {
+  --tw-gradient-from: rgba(180, 83, 9, 0.22);
+  --tw-gradient-to: rgba(194, 65, 12, 0.14);
+}
+
+:where(.dark) .text-amber-800,
+:where(.dark) .text-amber-900,
+:where(.dark) .text-amber-950,
+:where(.dark) .text-\[\#92400E\] {
+  color: #fcd34d;
+}
+
+:where(.dark) .border-amber-200,
+:where(.dark) .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+:where(.dark) .bg-emerald-50,
+:where(.dark) .bg-emerald-100 {
+  background-color: rgba(4, 120, 87, 0.22);
+}
+
+:where(.dark) .text-emerald-700,
+:where(.dark) .text-emerald-800,
+:where(.dark) .text-emerald-900 {
+  color: #6ee7b7;
+}
+
+:where(.dark) .border-emerald-200,
+:where(.dark) .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+:where(.dark) .bg-sky-50,
+:where(.dark) .bg-sky-100 {
+  background-color: rgba(3, 105, 161, 0.22);
+}
+
+:where(.dark) .text-sky-800 {
+  color: #7dd3fc;
+}
+
+:where(.dark) .bg-orange-50,
+:where(.dark) .bg-orange-100 {
+  background-color: rgba(194, 65, 12, 0.22);
+}
+
+:where(.dark) .text-orange-900 {
+  color: #fdba74;
+}
+
+:where(.dark) .bg-red-50,
+:where(.dark) .bg-red-100,
+:where(.dark) .bg-rose-50,
+:where(.dark) .bg-rose-100 {
+  background-color: rgba(185, 28, 28, 0.22);
+}
+
+:where(.dark) .text-red-700,
+:where(.dark) .text-red-800,
+:where(.dark) .text-rose-700,
+:where(.dark) .text-rose-800 {
+  color: #fca5a5;
+}
+
+:where(.dark) .hover\:bg-stone-50:hover,
+:where(.dark) .hover\:bg-stone-100:hover {
+  background-color: #292524;
+}

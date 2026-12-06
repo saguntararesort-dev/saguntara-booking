@@ -14,6 +14,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(localStorage.getItem("saguntara-theme")==="dark"){document.documentElement.classList.add("dark");}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-screen bg-[#FAFAF9] font-body text-[#1C1917] antialiased transition-colors dark:bg-[#0C0A09] dark:text-[#F5F5F4]">
         {children}
       </body>
