@@ -15,6 +15,7 @@ interface RazorpayWebhookPayload {
         id?: string;
         order_id?: string;
         amount?: number;
+        notes?: Record<string, string>;
       };
     };
     refund?: {
@@ -149,7 +150,7 @@ export async function POST(request: Request) {
   const { data: booking, error: fetchError } = await serviceClient
     .from("bookings")
     .select(
-      "id, booking_code, room_id, guest_name, guest_phone, check_in_date, check_out_date, room_total_paise, food_total_paise, discount_paise, advance_amount_paise, convenience_fee_paise, status, razorpay_payment_id, notes"
+      "id, booking_code, room_id, guest_name, guest_phone, check_in_date, check_out_date, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_amount_paise, advance_paid_paise, convenience_fee_paise, status, bill_status, razorpay_payment_id, notes"
     )
     .eq("razorpay_order_id", orderId)
     .maybeSingle();
@@ -158,17 +159,75 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
 
-  if (
-    booking.status === "CONFIRMED" &&
-    booking.razorpay_payment_id === paymentId
-  ) {
+  if (booking.razorpay_payment_id === paymentId) {
     return NextResponse.json({ received: true, idempotent: true });
+  }
+
+  const isBalanceSettlement =
+    payment?.notes?.paymentType === "BALANCE" ||
+    booking.status === "CONFIRMED" ||
+    booking.status === "CHECKED_IN";
+
+  if (isBalanceSettlement) {
+    if (booking.bill_status === "FINALIZED") {
+      return NextResponse.json({ received: true, idempotent: true });
+    }
+
+    const baseBalancePaise = Math.max(
+      0,
+      booking.room_total_paise +
+        booking.food_total_paise +
+        (booking.extra_charges_paise ?? 0) -
+        booking.discount_paise -
+        booking.advance_paid_paise
+    );
+    const grossPaidPaise = payment?.amount ?? baseBalancePaise;
+    const feePaise = Math.max(0, grossPaidPaise - baseBalancePaise);
+
+    await serviceClient
+      .from("bookings")
+      .update({
+        status: "CHECKED_OUT",
+        bill_status: "FINALIZED",
+        advance_paid_paise: booking.advance_paid_paise + baseBalancePaise,
+        final_balance_paise: 0,
+        razorpay_payment_id: paymentId,
+        bill_updated_at: new Date().toISOString(),
+      })
+      .eq("id", booking.id);
+
+    await serviceClient.from("payments").insert({
+      booking_id: booking.id,
+      payment_type: "BALANCE",
+      mode: "RAZORPAY_ONLINE",
+      base_amount_paise: baseBalancePaise,
+      convenience_fee_paise: feePaise,
+      gross_amount_paise: grossPaidPaise,
+      razorpay_order_id: orderId,
+      razorpay_payment_id: paymentId,
+      notes: "POS balance settlement via Razorpay",
+    });
+
+    if (eventId) {
+      await serviceClient.from("webhook_events").insert({
+        event_id: eventId,
+        event_type: eventData.event,
+        payload: eventData as unknown as Json,
+      });
+    }
+
+    return NextResponse.json({
+      received: true,
+      balanceSettled: true,
+      bookingCode: booking.booking_code,
+    });
   }
 
   const finalBalancePaise = Math.max(
     0,
     booking.room_total_paise +
-      booking.food_total_paise -
+      booking.food_total_paise +
+      (booking.extra_charges_paise ?? 0) -
       booking.discount_paise -
       booking.advance_amount_paise
   );

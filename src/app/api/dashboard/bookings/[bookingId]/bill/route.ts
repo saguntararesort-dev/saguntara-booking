@@ -190,6 +190,22 @@ export async function PUT(
   }
 
   const serviceClient = createServiceClient();
+  const { data: currentBooking } = await serviceClient
+    .from("bookings")
+    .select("id, bill_status")
+    .eq("id", bookingId)
+    .maybeSingle();
+
+  if (!currentBooking) {
+    return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+  if (currentBooking.bill_status === "FINALIZED") {
+    return NextResponse.json(
+      { error: "Bill is already finalized and locked." },
+      { status: 409 }
+    );
+  }
+
   const result = await syncBookingDraftItems(
     serviceClient,
     bookingId,
@@ -253,6 +269,41 @@ export async function POST(
     parsed.data;
 
   if (action === "FINALIZE_CASH") {
+    const { data: existingBooking } = await serviceClient
+      .from("bookings")
+      .select(
+        "id, booking_code, guest_name, check_in_date, check_out_date, room_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, bill_status, rooms(room_number, name)"
+      )
+      .eq("id", bookingId)
+      .maybeSingle();
+
+    if (!existingBooking) {
+      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    }
+
+    if (existingBooking.bill_status === "FINALIZED") {
+      const room = Array.isArray(existingBooking.rooms)
+        ? existingBooking.rooms[0]
+        : existingBooking.rooms;
+      return NextResponse.json({
+        finalized: true,
+        alreadyFinalized: true,
+        invoice: serializeCleanInvoice({
+          bookingCode: existingBooking.booking_code,
+          guestName: existingBooking.guest_name,
+          roomLabel: room ? `Room ${room.room_number} (${room.name})` : "Room",
+          checkInDate: existingBooking.check_in_date,
+          checkOutDate: existingBooking.check_out_date,
+          billStatus: "FINALIZED",
+          roomTotalPaise: existingBooking.room_total_paise,
+          extraChargesPaise: existingBooking.extra_charges_paise ?? 0,
+          discountPaise: existingBooking.discount_paise,
+          advancePaidPaise: existingBooking.advance_paid_paise,
+          items,
+        }),
+      });
+    }
+
     if (idempotencyKey) {
       const { data: existingPay } = await serviceClient
         .from("payments")
