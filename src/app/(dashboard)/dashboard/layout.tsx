@@ -8,6 +8,7 @@ import {
 import { formatDateDDMMYYYY } from "@/lib/date";
 import RealtimeBookingAlert from "@/components/dashboard/RealtimeBookingAlert";
 import SignOutButton from "@/components/dashboard/SignOutButton";
+import SyncStatusBar from "@/components/dashboard/SyncStatusBar";
 import ThemeToggle from "@/components/ThemeToggle";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,6 @@ export default async function DashboardLayout({
 
   const navItems = [
     { href: "/dashboard", label: "Operations & Walk-Ins" },
-    { href: "/dashboard/billing", label: "1-Tap POS Billing" },
     { href: "/dashboard/police-register", label: "Police Register (KYC)" },
     ...(isOwner
       ? [
@@ -113,7 +113,8 @@ export default async function DashboardLayout({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <SyncStatusBar />
                 <ThemeToggle />
                 <div className="lg:hidden">
                   <SignOutButton />
