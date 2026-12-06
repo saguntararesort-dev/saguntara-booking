@@ -1,0 +1,911 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { formatDateDDMMYYYY } from "@/lib/date";
+import { formatInr } from "@/services/pricing";
+import {
+  calculatePosFolioBalance,
+  rankTop24MenuItems,
+  serializeCleanInvoice,
+  type CleanCustomerInvoice,
+} from "@/services/pos";
+import {
+  enqueueSyncMutation,
+  getOfflineDb,
+  type DraftBillItem,
+  type OfflineBookingRecord,
+  type OfflineMenuRecord,
+} from "@/lib/offline/db";
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+    };
+  }
+}
+
+interface Props {
+  bookingId: string;
+  initialBooking: OfflineBookingRecord | null;
+  initialItems: DraftBillItem[];
+  initialMenu: OfflineMenuRecord[];
+}
+
+export default function BookingPosClient({
+  bookingId,
+  initialBooking,
+  initialItems,
+  initialMenu,
+}: Props) {
+  const router = useRouter();
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const [booking, setBooking] = useState<OfflineBookingRecord | null>(
+    initialBooking
+  );
+  const [menu, setMenu] = useState<OfflineMenuRecord[]>(initialMenu);
+  const [items, setItems] = useState<DraftBillItem[]>(initialItems);
+  const [extraChargesRupees, setExtraChargesRupees] = useState<string>(
+    String((initialBooking?.extra_charges_paise ?? 0) / 100)
+  );
+  const [discountRupees, setDiscountRupees] = useState<string>(
+    String((initialBooking?.discount_paise ?? 0) / 100)
+  );
+  const [billStatus, setBillStatus] = useState<"DRAFT" | "FINALIZED">(
+    initialBooking?.bill_status ?? "DRAFT"
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [online, setOnline] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [invoice, setInvoice] = useState<CleanCustomerInvoice | null>(null);
+
+  // Track online/offline & hydrate from IndexedDB if offline or draft is newer
+  useEffect(() => {
+    setOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    async function syncLocalCache() {
+      try {
+        const db = getOfflineDb();
+        if (initialBooking) {
+          await db.bookings.put(initialBooking);
+        } else {
+          const cachedBooking = await db.bookings.get(bookingId);
+          if (cachedBooking) {
+            setBooking(cachedBooking);
+            setExtraChargesRupees(
+              String(cachedBooking.extra_charges_paise / 100)
+            );
+            setDiscountRupees(String(cachedBooking.discount_paise / 100));
+            setBillStatus(cachedBooking.bill_status);
+          }
+        }
+
+        if (initialMenu.length > 0) {
+          await db.food_menu.bulkPut(initialMenu);
+        } else {
+          const cachedMenu = await db.food_menu.toArray();
+          if (cachedMenu.length > 0) setMenu(cachedMenu);
+        }
+
+        const cachedDraft = await db.draft_bills.get(bookingId);
+        if (cachedDraft && !initialBooking) {
+          setItems(cachedDraft.items);
+          setExtraChargesRupees(String(cachedDraft.extraChargesPaise / 100));
+          setDiscountRupees(String(cachedDraft.discountPaise / 100));
+          setBillStatus(cachedDraft.billStatus);
+        }
+      } catch {
+        // IndexedDB optional fallback
+      }
+    }
+
+    void syncLocalCache();
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [bookingId, initialBooking, initialMenu]);
+
+  const extraChargesPaise = Math.max(
+    0,
+    Math.round((Number(extraChargesRupees) || 0) * 100)
+  );
+  const discountPaise = Math.max(
+    0,
+    Math.round((Number(discountRupees) || 0) * 100)
+  );
+
+  const folio = useMemo(
+    () =>
+      calculatePosFolioBalance({
+        roomTotalPaise: booking?.room_total_paise ?? 0,
+        items,
+        extraChargesPaise,
+        discountPaise,
+        advancePaidPaise: booking?.advance_paid_paise ?? 0,
+      }),
+    [booking, items, extraChargesPaise, discountPaise]
+  );
+
+  const top24Menu = useMemo(() => rankTop24MenuItems(menu), [menu]);
+
+  const displayedGridItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return top24Menu;
+    return menu.filter(
+      (m) =>
+        m.is_available !== false &&
+        (m.name_en.toLowerCase().includes(q) ||
+          m.name_mr.toLowerCase().includes(q) ||
+          m.name_hi.toLowerCase().includes(q) ||
+          m.category.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q))
+    );
+  }, [menu, searchQuery, top24Menu]);
+
+  const addMenuItemToBill = useCallback((item: OfflineMenuRecord) => {
+    setStatusMsg(null);
+    setItems((prev) => {
+      const idx = prev.findIndex((p) => p.menuItemId === item.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          menuItemId: item.id,
+          itemName: item.name_en,
+          quantity: 1,
+          unitPricePaise: item.price_paise,
+        },
+      ];
+    });
+  }, []);
+
+  function updateItemQty(index: number, delta: number) {
+    setItems((prev) => {
+      const next = [...prev];
+      const updatedQty = next[index].quantity + delta;
+      if (updatedQty <= 0) {
+        next.splice(index, 1);
+      } else {
+        next[index] = { ...next[index], quantity: updatedQty };
+      }
+      return next;
+    });
+  }
+
+  function updateItemPriceRupees(index: number, rupeesStr: string) {
+    const paise = Math.max(0, Math.round((Number(rupeesStr) || 0) * 100));
+    setItems((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], unitPricePaise: paise };
+      return next;
+    });
+  }
+
+  const persistDraftLocally = useCallback(
+    async (status: "DRAFT" | "FINALIZED") => {
+      try {
+        const db = getOfflineDb();
+        await db.draft_bills.put({
+          bookingId,
+          items,
+          extraChargesPaise,
+          discountPaise,
+          billStatus: status,
+          updatedAt: new Date().toISOString(),
+        });
+        if (booking) {
+          await db.bookings.put({
+            ...booking,
+            food_total_paise: folio.foodTotalPaise,
+            extra_charges_paise: extraChargesPaise,
+            discount_paise: discountPaise,
+            final_balance_paise:
+              status === "FINALIZED" ? 0 : folio.baseBalanceDuePaise,
+            bill_status: status,
+            updated_at: new Date().toISOString(),
+          });
+        }
+      } catch {
+        // Ignore IndexedDB error
+      }
+    },
+    [
+      booking,
+      bookingId,
+      discountPaise,
+      extraChargesPaise,
+      folio.baseBalanceDuePaise,
+      folio.foodTotalPaise,
+      items,
+    ]
+  );
+
+  const handleSaveDraft = useCallback(async () => {
+    if (!booking) return;
+    setBusy(true);
+    setStatusMsg(null);
+    const idempotencyKey = `draft-${bookingId}-${Date.now()}`;
+    await persistDraftLocally("DRAFT");
+
+    try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const db = getOfflineDb();
+        await enqueueSyncMutation(db, {
+          idempotencyKey,
+          action: "SAVE_DRAFT",
+          payload: { bookingId, items, extraChargesPaise, discountPaise },
+        });
+        window.dispatchEvent(new Event("saguntara-sync-updated"));
+        setStatusMsg("Offline: Draft saved locally and queued for Sync Cloud.");
+      } else {
+        const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items,
+            extraChargesPaise,
+            discountPaise,
+            idempotencyKey,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setStatusMsg(data.error ?? "Failed to save draft");
+        } else {
+          setBillStatus("DRAFT");
+          setStatusMsg("Draft bill saved to cloud!");
+          router.refresh();
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [
+    booking,
+    bookingId,
+    discountPaise,
+    extraChargesPaise,
+    items,
+    persistDraftLocally,
+    router,
+  ]);
+
+  const handleFinalizeCashAndPrint = useCallback(async () => {
+    if (!booking) return;
+    setBusy(true);
+    setStatusMsg(null);
+    const idempotencyKey = `cash-${bookingId}-${Date.now()}`;
+
+    const localInvoice = serializeCleanInvoice({
+      bookingCode: booking.booking_code,
+      guestName: booking.guest_name,
+      roomLabel: `Room ${booking.room_number} (${booking.room_name})`,
+      checkInDate: booking.check_in_date,
+      checkOutDate: booking.check_out_date,
+      billStatus: "FINALIZED",
+      roomTotalPaise: booking.room_total_paise,
+      extraChargesPaise,
+      discountPaise,
+      advancePaidPaise: booking.advance_paid_paise,
+      items,
+    });
+
+    await persistDraftLocally("FINALIZED");
+
+    try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const db = getOfflineDb();
+        await enqueueSyncMutation(db, {
+          idempotencyKey,
+          action: "FINALIZE_CASH_BILL",
+          payload: { bookingId, items, extraChargesPaise, discountPaise },
+        });
+        window.dispatchEvent(new Event("saguntara-sync-updated"));
+        setBillStatus("FINALIZED");
+        setInvoice(localInvoice);
+        setStatusMsg(
+          "Offline: Cash bill finalized locally (queued for Sync Cloud)."
+        );
+      } else {
+        const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "FINALIZE_CASH",
+            items,
+            extraChargesPaise,
+            discountPaise,
+            idempotencyKey,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setStatusMsg(data.error ?? "Failed to finalize cash bill");
+        } else {
+          setBillStatus("FINALIZED");
+          setInvoice(data.invoice ?? localInvoice);
+          setStatusMsg("Cash payment recorded & bill finalized!");
+          router.refresh();
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [
+    booking,
+    bookingId,
+    discountPaise,
+    extraChargesPaise,
+    items,
+    persistDraftLocally,
+    router,
+  ]);
+
+  const handleRazorpayCheckout = useCallback(async () => {
+    if (!booking || !online) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "CREATE_RAZORPAY_ORDER",
+          items,
+          extraChargesPaise,
+          discountPaise,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMsg(data.error ?? "Failed to create Razorpay checkout");
+        return;
+      }
+
+      if (typeof window.Razorpay === "function") {
+        const rzp = new window.Razorpay({
+          key: data.razorpayKeyId,
+          amount: data.grossAmountPaise,
+          currency: "INR",
+          name: "Saguntara Homestay",
+          description: `Balance Folio ${booking.booking_code}`,
+          order_id: data.orderId,
+          handler: () => {
+            setStatusMsg(
+              "Razorpay payment completed! Webhook will finalize the folio."
+            );
+            router.refresh();
+          },
+        });
+        rzp.open();
+      } else {
+        setStatusMsg(
+          `Razorpay Order ${data.orderId} created for ${formatInr(data.grossAmountPaise)} (includes 2.36% fee).`
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [
+    booking,
+    bookingId,
+    discountPaise,
+    extraChargesPaise,
+    items,
+    online,
+    router,
+  ]);
+
+  // Keyboard hotkeys: F2 or / (Search), Ctrl+S (Save Draft), F8 (Cash Paid & Print), F7 (Online Checkout)
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT");
+
+      if (e.key === "F2" || (e.key === "/" && !isTyping)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void handleSaveDraft();
+      } else if (e.key === "F8") {
+        e.preventDefault();
+        void handleFinalizeCashAndPrint();
+      } else if (e.key === "F7") {
+        e.preventDefault();
+        void handleRazorpayCheckout();
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleFinalizeCashAndPrint, handleRazorpayCheckout, handleSaveDraft]);
+
+  if (!booking) {
+    return (
+      <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center">
+        <p className="text-sm text-stone-600">
+          Booking not found in cloud or offline cache.
+        </p>
+        <Link
+          href="/dashboard"
+          className="mt-4 inline-block rounded-lg bg-amber-800 px-4 py-2 text-xs font-bold text-white"
+        >
+          Back to Operations &amp; Walk-Ins
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Link
+          href="/dashboard"
+          className="text-xs font-semibold text-amber-800 hover:underline"
+        >
+          &larr; Back to Operations &amp; Walk-Ins
+        </Link>
+        <div className="flex flex-wrap gap-2 text-[11px] font-mono text-stone-500">
+          <span>[F2 / /] Search</span>
+          <span>[Ctrl+S] Save Draft</span>
+          <span>[F8] Cash &amp; Print</span>
+          <span>[F7] Razorpay</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 print:hidden">
+        {/* Left / Main Panel: Search + Top-24 Fast-Tap Counter Grid */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="relative">
+            <input
+              ref={searchRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search food, fish thali, retail drinks by name (EN/MR), short code, or category... [F2 / /]"
+              className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 pr-16 text-sm shadow-xs"
+            />
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-stone-600">
+              F2
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-amber-800">
+              {searchQuery.trim()
+                ? `Search Results (${displayedGridItems.length})`
+                : "Top-24 Fast-Tap Counter Grid (1-Tap Add)"}
+            </h2>
+            {searchQuery.trim() && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="text-xs font-semibold text-stone-500 hover:underline"
+              >
+                Clear search
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            {displayedGridItems.map((item) => {
+              const isRetail = item.item_type === "RETAIL";
+              const isOut = isRetail && item.current_stock <= 0;
+              const isLow =
+                isRetail &&
+                item.current_stock > 0 &&
+                item.current_stock <= item.low_stock_limit;
+              const initials = item.name_en
+                .split(" ")
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join("")
+                .toUpperCase();
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => addMenuItemToBill(item)}
+                  className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-3 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md active:scale-95"
+                >
+                  <div className="flex items-start gap-2.5">
+                    {item.image_url ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={item.image_url}
+                        alt={item.name_en}
+                        className="h-10 w-10 shrink-0 rounded-xl object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-xs font-bold text-amber-900">
+                        {initials}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 text-xs font-bold text-stone-900">
+                        {item.name_en}
+                      </p>
+                      <p className="truncate text-[10px] text-stone-500">
+                        {item.category.replace("_", " ")}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-1">
+                    <span className="font-mono text-sm font-extrabold text-emerald-700">
+                      {formatInr(item.price_paise)}
+                      <span className="text-[10px] font-normal text-stone-500">
+                        /{item.unit.toLowerCase()}
+                      </span>
+                    </span>
+
+                    {isRetail && (
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                          isOut
+                            ? "bg-red-100 text-red-800"
+                            : isLow
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-stone-100 text-stone-700"
+                        }`}
+                      >
+                        {isOut
+                          ? "Out"
+                          : isLow
+                            ? `Low: ${item.current_stock}`
+                            : `${item.current_stock} ${item.unit.toLowerCase()}`}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right Panel: Guest Folio & Settlement */}
+        <aside className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm lg:col-span-5">
+          {/* Booking Header */}
+          <div className="flex items-start justify-between gap-2 border-b border-stone-200 pb-3">
+            <div>
+              <span className="font-mono text-xs font-semibold text-amber-800">
+                {booking.booking_code}
+              </span>
+              <h1 className="text-lg font-bold text-stone-900">
+                {booking.guest_name}
+              </h1>
+              <p className="text-xs text-stone-500">
+                Room {booking.room_number} ({booking.room_name}) &middot;{" "}
+                {formatDateDDMMYYYY(booking.check_in_date)} &rarr;{" "}
+                {formatDateDDMMYYYY(booking.check_out_date)}
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                billStatus === "FINALIZED"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-amber-100 text-amber-900"
+              }`}
+            >
+              {billStatus}
+            </span>
+          </div>
+
+          {/* Room Charges + Extra + Discount */}
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2">
+              <span className="font-medium text-stone-700">Room Charges</span>
+              <span className="font-mono font-bold text-stone-900">
+                {formatInr(folio.roomTotalPaise)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-medium text-stone-600">
+                Extra Charges (INR)
+                <input
+                  type="number"
+                  min={0}
+                  value={extraChargesRupees}
+                  onChange={(e) => setExtraChargesRupees(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-stone-600">
+                Discount (INR)
+                <input
+                  type="number"
+                  min={0}
+                  value={discountRupees}
+                  onChange={(e) => setDiscountRupees(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Food & Retail Items List */}
+          <div className="space-y-2 border-t border-stone-200 pt-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                Food &amp; Retail Items ({items.length})
+              </h3>
+              <span className="font-mono text-xs font-bold text-stone-800">
+                {formatInr(folio.foodTotalPaise)}
+              </span>
+            </div>
+
+            {items.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-stone-300 p-4 text-center text-xs text-stone-500">
+                Tap any item on the left to add it to this guest&apos;s bill.
+              </p>
+            ) : (
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                {items.map((item, idx) => (
+                  <div
+                    key={`${item.menuItemId ?? item.itemName}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-stone-900">
+                        {item.itemName}
+                      </p>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span className="text-[10px] text-stone-500">₹</span>
+                        <input
+                          type="number"
+                          min={0}
+                          aria-label={`Unit price for ${item.itemName}`}
+                          value={Math.round(item.unitPricePaise / 100)}
+                          onChange={(e) =>
+                            updateItemPriceRupees(idx, e.target.value)
+                          }
+                          className="w-16 rounded border border-stone-300 px-1.5 py-0.5 font-mono text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(idx, -1)}
+                        className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
+                      >
+                        -
+                      </button>
+                      <span className="w-5 text-center font-mono font-bold">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(idx, 1)}
+                        className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <span className="w-16 text-right font-mono font-bold text-stone-900">
+                      {formatInr(item.quantity * item.unitPricePaise)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Totals & Advance Deduction */}
+          <div className="space-y-1.5 border-t border-stone-200 pt-3 text-sm">
+            <div className="flex justify-between text-xs text-stone-600">
+              <span>Gross Subtotal (Room + Food + Extra)</span>
+              <span className="font-mono">
+                {formatInr(folio.grossSubtotalPaise)}
+              </span>
+            </div>
+            <div className="flex justify-between text-xs text-emerald-700">
+              <span>Less Advance Paid</span>
+              <span className="font-mono">
+                - {formatInr(folio.advancePaidPaise)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-stone-200 pt-2">
+              <span className="font-bold text-stone-900">Base Balance Due</span>
+              <span className="font-mono text-2xl font-extrabold text-emerald-700">
+                {formatInr(folio.baseBalanceDuePaise)}
+              </span>
+            </div>
+          </div>
+
+          {/* Online 2.36% Gross-up Breakdown */}
+          {folio.baseBalanceDuePaise > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+              <div className="flex justify-between">
+                <span>Online Razorpay (+2.36% Convenience Fee)</span>
+                <span className="font-mono font-bold">
+                  {formatInr(folio.onlineGrossUp.grossAmountPaise)}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] opacity-80">
+                Base {formatInr(folio.onlineGrossUp.baseAmountPaise)} + Fee{" "}
+                {formatInr(folio.onlineGrossUp.convenienceFeePaise)}
+              </p>
+            </div>
+          )}
+
+          {statusMsg && (
+            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+              {statusMsg}
+            </p>
+          )}
+
+          {/* Action Buttons */}
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSaveDraft()}
+                className="rounded-xl border border-stone-300 bg-stone-100 px-3 py-2.5 text-xs font-bold text-stone-800 transition hover:bg-stone-200 disabled:opacity-50"
+              >
+                Save Draft (Ctrl+S)
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleFinalizeCashAndPrint()}
+                className="rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+              >
+                Cash Paid &amp; Print (F8)
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={busy || !online || folio.baseBalanceDuePaise <= 0}
+              title={!online ? "Requires internet connection" : undefined}
+              onClick={() => void handleRazorpayCheckout()}
+              className="w-full rounded-xl bg-amber-800 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {online
+                ? `Online / Razorpay Checkout (${formatInr(folio.onlineGrossUp.grossAmountPaise)}) [F7]`
+                : "Online / Razorpay Checkout (Requires internet connection)"}
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* Printable Clean Customer Invoice Modal */}
+      {invoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 print:static print:bg-white print:p-0">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 text-stone-900 shadow-2xl print:shadow-none">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
+              <div>
+                <h2 className="font-headline text-xl font-bold">
+                  Saguntara Homestay — Guest Folio Invoice
+                </h2>
+                <p className="text-xs text-stone-600">
+                  Booking {invoice.bookingCode} &middot; {invoice.guestName}
+                </p>
+                <p className="text-xs text-stone-500">
+                  {invoice.roomLabel} &middot;{" "}
+                  {formatDateDDMMYYYY(invoice.checkInDate)} &rarr;{" "}
+                  {formatDateDDMMYYYY(invoice.checkOutDate)}
+                </p>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                {invoice.billStatus}
+              </span>
+            </div>
+
+            <table className="mt-4 w-full text-left text-xs">
+              <thead className="border-b border-stone-200 text-stone-500">
+                <tr>
+                  <th className="py-1.5">Description</th>
+                  <th className="py-1.5 text-right">Qty</th>
+                  <th className="py-1.5 text-right">Price</th>
+                  <th className="py-1.5 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                <tr>
+                  <td className="py-2 font-medium">Room Charges</td>
+                  <td className="py-2 text-right">1</td>
+                  <td className="py-2 text-right font-mono">
+                    {formatInr(invoice.roomTotalPaise)}
+                  </td>
+                  <td className="py-2 text-right font-mono font-semibold">
+                    {formatInr(invoice.roomTotalPaise)}
+                  </td>
+                </tr>
+                {invoice.items.map((it, idx) => (
+                  <tr key={idx}>
+                    <td className="py-2">{it.name}</td>
+                    <td className="py-2 text-right font-mono">{it.quantity}</td>
+                    <td className="py-2 text-right font-mono">
+                      {formatInr(it.unitPricePaise)}
+                    </td>
+                    <td className="py-2 text-right font-mono font-semibold">
+                      {formatInr(it.lineTotalPaise)}
+                    </td>
+                  </tr>
+                ))}
+                {invoice.extraChargesPaise > 0 && (
+                  <tr>
+                    <td className="py-2">Extra Charges</td>
+                    <td className="py-2 text-right">1</td>
+                    <td className="py-2 text-right font-mono">
+                      {formatInr(invoice.extraChargesPaise)}
+                    </td>
+                    <td className="py-2 text-right font-mono font-semibold">
+                      {formatInr(invoice.extraChargesPaise)}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+
+            <div className="mt-4 space-y-1 border-t border-stone-200 pt-3 text-xs">
+              {invoice.discountPaise > 0 && (
+                <div className="flex justify-between">
+                  <span>Discount</span>
+                  <span className="font-mono">
+                    - {formatInr(invoice.discountPaise)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span>Advance Paid</span>
+                <span className="font-mono">
+                  - {formatInr(invoice.advancePaidPaise)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-stone-200 pt-2 text-sm font-bold">
+                <span>Cash Settled / Balance</span>
+                <span className="font-mono">
+                  {formatInr(invoice.baseBalanceDuePaise)}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => setInvoice(null)}
+                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="rounded-lg bg-amber-800 px-4 py-1.5 text-xs font-bold text-white"
+              >
+                Print / Save PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

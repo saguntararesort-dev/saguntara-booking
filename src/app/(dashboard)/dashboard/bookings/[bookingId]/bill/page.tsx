@@ -1,0 +1,115 @@
+import { createClient } from "@/lib/supabase/server";
+import BookingPosClient from "@/components/dashboard/BookingPosClient";
+import type {
+  DraftBillItem,
+  OfflineBookingRecord,
+  OfflineMenuRecord,
+} from "@/lib/offline/db";
+
+export const dynamic = "force-dynamic";
+
+export default async function BookingBillPage({
+  params,
+}: {
+  params: Promise<{ bookingId: string }>;
+}) {
+  const { bookingId } = await params;
+  const supabase = await createClient();
+
+  const [
+    { data: booking },
+    { data: orders },
+    { data: menu },
+    { data: allOrders },
+  ] = await Promise.all([
+    supabase
+      .from("bookings")
+      .select(
+        "id, booking_code, guest_name, guest_phone, check_in_date, check_out_date, status, source, room_id, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, final_balance_paise, bill_status, updated_at, rooms(room_number, name)"
+      )
+      .eq("id", bookingId)
+      .maybeSingle(),
+    supabase
+      .from("food_orders")
+      .select("menu_item_id, item_name_snapshot, quantity, unit_price_paise")
+      .eq("booking_id", bookingId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("food_menu")
+      .select(
+        "id, name_en, name_hi, name_mr, category, item_type, unit, price_paise, current_stock, low_stock_limit, image_url, is_available, show_on_booking_site"
+      )
+      .eq("is_available", true)
+      .order("name_en", { ascending: true }),
+    supabase
+      .from("food_orders")
+      .select("menu_item_id, quantity")
+      .not("menu_item_id", "is", null),
+  ]);
+
+  const salesCounts: Record<string, number> = {};
+  for (const row of allOrders ?? []) {
+    if (!row.menu_item_id) continue;
+    salesCounts[row.menu_item_id] =
+      (salesCounts[row.menu_item_id] ?? 0) + (row.quantity ?? 1);
+  }
+
+  let initialBooking: OfflineBookingRecord | null = null;
+  if (booking) {
+    const room = Array.isArray(booking.rooms) ? booking.rooms[0] : booking.rooms;
+    initialBooking = {
+      id: booking.id,
+      booking_code: booking.booking_code,
+      guest_name: booking.guest_name,
+      guest_phone: booking.guest_phone,
+      check_in_date: booking.check_in_date,
+      check_out_date: booking.check_out_date,
+      status: booking.status,
+      source: booking.source,
+      room_id: booking.room_id,
+      room_name: room?.name ?? "Room",
+      room_number: room?.room_number ?? "",
+      room_total_paise: booking.room_total_paise,
+      food_total_paise: booking.food_total_paise,
+      extra_charges_paise: booking.extra_charges_paise ?? 0,
+      discount_paise: booking.discount_paise,
+      advance_paid_paise: booking.advance_paid_paise,
+      final_balance_paise: booking.final_balance_paise,
+      bill_status: booking.bill_status ?? "DRAFT",
+      updated_at: booking.updated_at,
+    };
+  }
+
+  const initialItems: DraftBillItem[] = (orders ?? []).map((o) => ({
+    menuItemId: o.menu_item_id,
+    itemName: o.item_name_snapshot,
+    quantity: o.quantity,
+    unitPricePaise: o.unit_price_paise,
+  }));
+
+  const initialMenu: OfflineMenuRecord[] = (menu ?? []).map((m) => ({
+    id: m.id,
+    name_en: m.name_en,
+    name_hi: m.name_hi,
+    name_mr: m.name_mr,
+    category: m.category,
+    item_type: m.item_type ?? "IN_HOUSE",
+    unit: m.unit ?? "PLATE",
+    price_paise: m.price_paise,
+    current_stock: m.current_stock ?? 0,
+    low_stock_limit: m.low_stock_limit ?? 5,
+    image_url: m.image_url ?? null,
+    is_available: m.is_available,
+    show_on_booking_site: m.show_on_booking_site ?? true,
+    sales_count: salesCounts[m.id] ?? 0,
+  }));
+
+  return (
+    <BookingPosClient
+      bookingId={bookingId}
+      initialBooking={initialBooking}
+      initialItems={initialItems}
+      initialMenu={initialMenu}
+    />
+  );
+}

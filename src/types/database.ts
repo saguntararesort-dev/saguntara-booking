@@ -271,10 +271,13 @@ export type Database = {
           source: BookingSource;
           room_total_paise: number;
           food_total_paise: number;
+          extra_charges_paise: number;
           discount_paise: number;
           advance_amount_paise: number;
           advance_paid_paise: number;
           final_balance_paise: number;
+          bill_status: "DRAFT" | "FINALIZED";
+          bill_updated_at: string;
           idempotency_key: string | null;
           razorpay_order_id: string | null;
           razorpay_payment_id: string | null;
@@ -310,10 +313,13 @@ export type Database = {
           source?: BookingSource;
           room_total_paise: number;
           food_total_paise?: number;
+          extra_charges_paise?: number;
           discount_paise?: number;
           advance_amount_paise: number;
           advance_paid_paise?: number;
           final_balance_paise?: number;
+          bill_status?: "DRAFT" | "FINALIZED";
+          bill_updated_at?: string;
           idempotency_key?: string | null;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
@@ -349,10 +355,13 @@ export type Database = {
           source?: BookingSource;
           room_total_paise?: number;
           food_total_paise?: number;
+          extra_charges_paise?: number;
           discount_paise?: number;
           advance_amount_paise?: number;
           advance_paid_paise?: number;
           final_balance_paise?: number;
+          bill_status?: "DRAFT" | "FINALIZED";
+          bill_updated_at?: string;
           idempotency_key?: string | null;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
@@ -717,6 +726,7 @@ export type Database = {
           razorpay_refund_id: string | null;
           notes: string | null;
           recorded_by: string | null;
+          idempotency_key: string | null;
           created_at: string;
         };
         Insert: {
@@ -732,6 +742,7 @@ export type Database = {
           razorpay_refund_id?: string | null;
           notes?: string | null;
           recorded_by?: string | null;
+          idempotency_key?: string | null;
           created_at?: string;
         };
         Update: {
@@ -747,6 +758,7 @@ export type Database = {
           razorpay_refund_id?: string | null;
           notes?: string | null;
           recorded_by?: string | null;
+          idempotency_key?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -806,6 +818,7 @@ export type Database = {
           loss_amount_paise: number;
           notes: string | null;
           recorded_by: string | null;
+          idempotency_key: string | null;
           created_at: string;
         };
         Insert: {
@@ -820,6 +833,7 @@ export type Database = {
           loss_amount_paise?: number;
           notes?: string | null;
           recorded_by?: string | null;
+          idempotency_key?: string | null;
           created_at?: string;
         };
         Update: {
@@ -834,6 +848,7 @@ export type Database = {
           loss_amount_paise?: number;
           notes?: string | null;
           recorded_by?: string | null;
+          idempotency_key?: string | null;
           created_at?: string;
         };
         Relationships: [];
