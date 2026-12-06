@@ -24,11 +24,23 @@ export const homestaySettingsSchema = z.object({
   termsText: z.string().trim().min(5).max(2000).regex(safeTextRegex).optional(),
 });
 
+const imageUrlOrDataUri = z
+  .string()
+  .trim()
+  .refine(
+    (val) =>
+      val === "" ||
+      val.startsWith("https://") ||
+      val.startsWith("http://") ||
+      val.startsWith("data:image/"),
+    "Must be an https:// image URL or uploaded image"
+  );
+
 export const roomPhotosSchema = z.object({
-  hero: z.string().trim().url().nullable().optional().or(z.literal("")),
-  bathroom: z.string().trim().url().nullable().optional().or(z.literal("")),
-  balcony: z.string().trim().url().nullable().optional().or(z.literal("")),
-  gallery: z.array(z.string().trim().url()).default([]),
+  hero: imageUrlOrDataUri.nullable().optional(),
+  bathroom: imageUrlOrDataUri.nullable().optional(),
+  balcony: imageUrlOrDataUri.nullable().optional(),
+  gallery: z.array(imageUrlOrDataUri).default([]),
 });
 
 export const createRoomSchema = z.object({
