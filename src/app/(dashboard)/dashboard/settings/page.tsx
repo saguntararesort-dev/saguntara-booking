@@ -19,6 +19,7 @@ export default async function SettingsPage() {
     { data: menu },
     { data: media },
     { data: customAmenities },
+    { data: wholesalers },
   ] = await Promise.all([
     supabase.from("homestays").select("*").limit(1).maybeSingle(),
     supabase
@@ -37,6 +38,10 @@ export default async function SettingsPage() {
       .from("custom_amenities")
       .select("id, label")
       .order("label", { ascending: true }),
+    supabase
+      .from("wholesalers")
+      .select("id, name, phone")
+      .order("name", { ascending: true }),
   ]);
 
   return (
@@ -46,6 +51,7 @@ export default async function SettingsPage() {
       initialMenu={menu ?? []}
       initialMedia={media ?? []}
       initialCustomAmenities={customAmenities ?? []}
+      initialWholesalers={wholesalers ?? []}
     />
   );
 }

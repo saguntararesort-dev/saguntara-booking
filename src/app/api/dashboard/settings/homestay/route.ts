@@ -28,6 +28,15 @@ export async function POST(request: Request) {
     address: d.address,
     phone: d.phone,
     email: d.email || null,
+    ...(d.tagline !== undefined ? { tagline: d.tagline || null } : {}),
+    ...(d.heroSubtitle !== undefined
+      ? { hero_subtitle: d.heroSubtitle || null }
+      : {}),
+    ...(d.latitude !== undefined ? { latitude: d.latitude } : {}),
+    ...(d.longitude !== undefined ? { longitude: d.longitude } : {}),
+    ...(d.googleMapsUrl !== undefined
+      ? { google_maps_url: d.googleMapsUrl || null }
+      : {}),
     check_in_time: d.checkInTime,
     check_out_time: d.checkOutTime,
     food_rules_en: d.foodRulesEn,

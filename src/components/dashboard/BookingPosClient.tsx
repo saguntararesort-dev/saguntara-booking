@@ -148,6 +148,8 @@ export default function BookingPosClient({
           m.name_mr.toLowerCase().includes(q) ||
           m.name_hi.toLowerCase().includes(q) ||
           m.category.toLowerCase().includes(q) ||
+          (m.barcode ?? "").toLowerCase().includes(q) ||
+          (m.search_keywords ?? "").toLowerCase().includes(q) ||
           m.id.toLowerCase().includes(q))
     );
   }, [menu, searchQuery, top24Menu]);

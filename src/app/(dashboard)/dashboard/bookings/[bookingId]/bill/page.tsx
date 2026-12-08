@@ -37,7 +37,7 @@ export default async function BookingBillPage({
     supabase
       .from("food_menu")
       .select(
-        "id, name_en, name_hi, name_mr, category, item_type, unit, price_paise, current_stock, low_stock_limit, image_url, is_available, show_on_booking_site"
+        "id, name_en, name_hi, name_mr, category, item_type, unit, price_paise, current_stock, low_stock_limit, barcode, search_keywords, image_url, is_available, show_on_booking_site"
       )
       .eq("is_available", true)
       .order("name_en", { ascending: true }),

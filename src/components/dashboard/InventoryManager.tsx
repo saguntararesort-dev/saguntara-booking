@@ -18,6 +18,10 @@ export interface InventoryMenuItem {
   current_stock: number;
   low_stock_limit: number;
   supplier_name: string | null;
+  barcode?: string | null;
+  search_keywords?: string | null;
+  sub_category?: string | null;
+  prep_time_mins?: number;
   show_on_booking_site: boolean;
   is_available: boolean;
 }
@@ -25,9 +29,11 @@ export interface InventoryMenuItem {
 export default function InventoryManager({
   homestayId,
   items,
+  initialWholesalers = [],
 }: {
   homestayId: string;
   items: InventoryMenuItem[];
+  initialWholesalers?: { id: string; name: string; phone: string | null }[];
 }) {
   const router = useRouter();
   const [itemType, setItemType] = useState<
@@ -36,7 +42,10 @@ export default function InventoryManager({
   const [nameEn, setNameEn] = useState("");
   const [nameHi, setNameHi] = useState("");
   const [nameMr, setNameMr] = useState("");
+  const [searchKeywords, setSearchKeywords] = useState("");
+  const [barcode, setBarcode] = useState("");
   const [category, setCategory] = useState<FoodCategory>("FISH");
+  const [subCategory, setSubCategory] = useState("Thali");
   const [cuisineType, setCuisineType] = useState("MALVANI_AUTHENTIC");
   const [mealSlot, setMealSlot] = useState("LUNCH");
   const [unit, setUnit] = useState("PLATE");
@@ -45,6 +54,11 @@ export default function InventoryManager({
   const [currentStock, setCurrentStock] = useState("20");
   const [lowStockLimit, setLowStockLimit] = useState("5");
   const [supplierName, setSupplierName] = useState("");
+  const [prepTimeMins, setPrepTimeMins] = useState("20");
+  const [wholesalers, setWholesalers] = useState(initialWholesalers);
+  const [showNewWholesaler, setShowNewWholesaler] = useState(false);
+  const [newWholesalerName, setNewWholesalerName] = useState("");
+  const [newWholesalerPhone, setNewWholesalerPhone] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [showOnSite, setShowOnSite] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
@@ -52,11 +66,31 @@ export default function InventoryManager({
   // Waste & Home-Use Logger state
   const [wasteItemId, setWasteItemId] = useState(items[0]?.id ?? "");
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
-  const [orderedQty, setOrderedQty] = useState("20");
-  const [billedQty, setBilledQty] = useState("10");
   const [wastedQty, setWastedQty] = useState("0");
   const [homeUseQty, setHomeUseQty] = useState("0");
   const [wasteMsg, setWasteMsg] = useState<string | null>(null);
+
+  async function handleCreateWholesaler() {
+    if (!newWholesalerName.trim() || !homestayId) return;
+    const res = await fetch("/api/dashboard/settings/wholesalers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        homestayId,
+        name: newWholesalerName.trim(),
+        phone: newWholesalerPhone.trim() || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.wholesaler) {
+      setWholesalers((prev) => [...prev, data.wholesaler]);
+      setSupplierName(data.wholesaler.name);
+      setNewWholesalerName("");
+      setNewWholesalerPhone("");
+      setShowNewWholesaler(false);
+      router.refresh();
+    }
+  }
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -80,6 +114,11 @@ export default function InventoryManager({
         lowStockLimit: itemType === "RETAIL" ? Number(lowStockLimit || 5) : 0,
         supplierName:
           itemType !== "IN_HOUSE" ? supplierName || undefined : undefined,
+        barcode: barcode.trim() || undefined,
+        searchKeywords: searchKeywords.trim() || undefined,
+        subCategory: itemType === "IN_HOUSE" ? subCategory : undefined,
+        prepTimeMins:
+          itemType === "OUTSOURCED" ? Number(prepTimeMins || 0) : 0,
         imageUrl: imageUrl || undefined,
         showOnBookingSite: showOnSite,
       }),
@@ -92,6 +131,8 @@ export default function InventoryManager({
       setNameEn("");
       setNameHi("");
       setNameMr("");
+      setSearchKeywords("");
+      setBarcode("");
       setImageUrl("");
       router.refresh();
     }
@@ -119,8 +160,8 @@ export default function InventoryManager({
         homestayId,
         menuItemId: wasteItemId,
         logDate,
-        orderedQty: Number(orderedQty || 0),
-        billedQty: Number(billedQty || 0),
+        orderedQty: 0,
+        billedQty: 0,
         wastedQty: Number(wastedQty || 0),
         homeUseQty: Number(homeUseQty || 0),
       }),
@@ -166,41 +207,34 @@ export default function InventoryManager({
           <input
             type="text"
             required
-            placeholder="Item Name (English)"
+            placeholder={
+              itemType === "IN_HOUSE"
+                ? "Dish Name (English)"
+                : "Product / Item Name"
+            }
             value={nameEn}
             onChange={(e) => setNameEn(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
           />
           <input
             type="text"
-            placeholder="Name (Marathi)"
-            value={nameMr}
-            onChange={(e) => setNameMr(e.target.value)}
+            placeholder="Search Keywords (e.g. surmai, kingfish, bisleri)"
+            value={searchKeywords}
+            onChange={(e) => setSearchKeywords(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
           />
           <input
             type="text"
-            placeholder="Name (Hindi)"
-            value={nameHi}
-            onChange={(e) => setNameHi(e.target.value)}
+            placeholder="Barcode / Short Code (e.g. 890123 / ST1)"
+            value={barcode}
+            onChange={(e) => setBarcode(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
           />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as FoodCategory)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
-          >
-            <option value="FISH">Fish</option>
-            <option value="CHICKEN">Chicken</option>
-            <option value="VEG">Veg</option>
-            <option value="MALVANI_NASHTA">Malvani Nashta</option>
-          </select>
-
           <input
             type="number"
             required
             min={0}
-            placeholder="Selling Price (INR)"
+            placeholder="Sale Price (INR)"
             value={sellRupees}
             onChange={(e) => setSellRupees(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
@@ -208,6 +242,37 @@ export default function InventoryManager({
 
           {itemType === "IN_HOUSE" && (
             <>
+              <input
+                type="text"
+                placeholder="Name (Marathi - optional)"
+                value={nameMr}
+                onChange={(e) => setNameMr(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              />
+              <input
+                type="text"
+                placeholder="Name (Hindi - optional)"
+                value={nameHi}
+                onChange={(e) => setNameHi(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              />
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as FoodCategory)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              >
+                <option value="FISH">Fish</option>
+                <option value="CHICKEN">Chicken</option>
+                <option value="VEG">Veg</option>
+                <option value="MALVANI_NASHTA">Malvani Nashta</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Sub Category (e.g. Thali, Starter, Curry)"
+                value={subCategory}
+                onChange={(e) => setSubCategory(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              />
               <select
                 value={cuisineType}
                 onChange={(e) => setCuisineType(e.target.value)}
@@ -231,8 +296,20 @@ export default function InventoryManager({
             </>
           )}
 
-          {itemType !== "IN_HOUSE" && (
+          {itemType === "RETAIL" && (
             <>
+              <select
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              >
+                <option value="PIECE">Piece</option>
+                <option value="BOTTLE">Bottle</option>
+                <option value="CAN">Can</option>
+                <option value="PACK">Pack</option>
+                <option value="KG">Kg</option>
+                <option value="LITER">Liter</option>
+              </select>
               <input
                 type="number"
                 min={0}
@@ -241,29 +318,6 @@ export default function InventoryManager({
                 onChange={(e) => setPurchaseRupees(e.target.value)}
                 className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
               />
-              <input
-                type="text"
-                placeholder="Supplier / Wholesaler Name"
-                value={supplierName}
-                onChange={(e) => setSupplierName(e.target.value)}
-                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
-              />
-              <select
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
-              >
-                <option value="PLATE">Plate</option>
-                <option value="BOTTLE">Bottle</option>
-                <option value="CAN">Can</option>
-                <option value="PIECE">Piece</option>
-                <option value="PACK">Pack</option>
-              </select>
-            </>
-          )}
-
-          {itemType === "RETAIL" && (
-            <>
               <input
                 type="number"
                 min={0}
@@ -278,6 +332,90 @@ export default function InventoryManager({
                 placeholder="Low-Stock Alert Limit"
                 value={lowStockLimit}
                 onChange={(e) => setLowStockLimit(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              />
+              <div className="flex gap-1.5 sm:col-span-2">
+                <select
+                  value={supplierName}
+                  onChange={(e) => setSupplierName(e.target.value)}
+                  className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+                >
+                  <option value="">Select Wholesaler...</option>
+                  {wholesalers.map((w) => (
+                    <option key={w.id} value={w.name}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setShowNewWholesaler((v) => !v)}
+                  className="shrink-0 rounded-lg bg-stone-800 px-3 py-2 text-xs font-semibold text-white"
+                >
+                  + New
+                </button>
+              </div>
+              {showNewWholesaler && (
+                <div className="flex flex-wrap gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 sm:col-span-2 lg:col-span-4">
+                  <input
+                    type="text"
+                    placeholder="New Wholesaler Name"
+                    value={newWholesalerName}
+                    onChange={(e) => setNewWholesalerName(e.target.value)}
+                    className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone (optional)"
+                    value={newWholesalerPhone}
+                    onChange={(e) => setNewWholesalerPhone(e.target.value)}
+                    className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateWholesaler()}
+                    className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Save Wholesaler
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {itemType === "OUTSOURCED" && (
+            <>
+              <select
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              >
+                <option value="PLATE">Plate</option>
+                <option value="PIECE">Piece</option>
+                <option value="PACK">Pack</option>
+                <option value="BOTTLE">Bottle</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Supplier / Restaurant Name"
+                value={supplierName}
+                onChange={(e) => setSupplierName(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              />
+              <input
+                type="number"
+                min={0}
+                placeholder="Purchase Cost (INR)"
+                value={purchaseRupees}
+                onChange={(e) => setPurchaseRupees(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
+              />
+              <input
+                type="number"
+                min={0}
+                placeholder="Delivery Lead Time (mins)"
+                value={prepTimeMins}
+                onChange={(e) => setPrepTimeMins(e.target.value)}
                 className="rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-800"
               />
             </>
