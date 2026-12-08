@@ -3,7 +3,7 @@ import {
   canAccessOwnerFinance,
   getCurrentUserWithRole,
 } from "@/lib/auth/rbac";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import SettingsClient from "@/components/dashboard/SettingsClient";
 
 export default async function SettingsPage() {
@@ -12,7 +12,7 @@ export default async function SettingsPage() {
     redirect("/dashboard");
   }
 
-  const supabase = await createClient();
+  const supabase = createServiceClient();
   const [
     { data: homestay },
     { data: rooms },

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import { homestaySettingsSchema } from "@/lib/validations/settings";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
   const auth = await authorizeApiRole(["owner"]);
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const supabase = await createClient();
+  const supabase = createServiceClient();
 
   const payload = {
     name: d.name,
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
 
   const { data, error } = await supabase
     .from("homestays")
-    .insert(payload)
+    .upsert(payload, { onConflict: "slug" })
     .select("*")
     .single();
 
