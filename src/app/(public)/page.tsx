@@ -13,33 +13,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_ROOMS: PublicRoomCard[] = [
-  {
-    id: "00000000-0000-0000-0000-000000000101",
-    name: "Konkan Breeze AC Suite",
-    room_number: "101",
-    category: "AC",
-    base_rate_paise: 320000,
-    allow_ac_switch: true,
-    non_ac_rate_paise: 220000,
-    max_adults: 3,
-    max_children: 2,
-    amenities: ["Split AC", "Wi-Fi", "Hot Water", "Balcony"],
-    description: "Spacious air-conditioned room with coconut-grove views.",
-  },
-  {
-    id: "00000000-0000-0000-0000-000000000102",
-    name: "Malvani Courtyard Non-AC",
-    room_number: "102",
-    category: "NON_AC",
-    base_rate_paise: 200000,
-    max_adults: 2,
-    max_children: 1,
-    amenities: ["Ceiling Fan", "Wi-Fi", "Hot Water", "Veranda"],
-    description: "Naturally ventilated traditional Konkan courtyard room.",
-  },
-];
-
 const FALLBACK_MENU: MenuItemCard[] = [
   {
     id: "m1",
@@ -76,7 +49,7 @@ const FALLBACK_MENU: MenuItemCard[] = [
 ];
 
 export default async function HomePage() {
-  let rooms: PublicRoomCard[] = FALLBACK_ROOMS;
+  let rooms: PublicRoomCard[] = [];
   let menuItems: MenuItemCard[] = FALLBACK_MENU;
 
   if (
