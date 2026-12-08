@@ -168,11 +168,11 @@ export default function SettingsClient({
     setSearchingLocation(true);
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=in&q=${encodeURIComponent(query)}`
+        `/api/dashboard/geocode?q=${encodeURIComponent(query)}`
       );
       if (res.ok) {
-        const data = (await res.json()) as LocationSuggestion[];
-        setLocationSuggestions(data);
+        const data = (await res.json()) as { results?: LocationSuggestion[] };
+        setLocationSuggestions(data.results ?? []);
       }
     } catch {
       // Ignore network errors when offline
@@ -426,6 +426,13 @@ export default function SettingsClient({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  onClick={() => void searchLocationSuggestions(hsAddress)}
+                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  🔍 Find Address on Map
+                </button>
+                <button
+                  type="button"
                   onClick={useCurrentGpsLocation}
                   className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
                 >
@@ -443,6 +450,13 @@ export default function SettingsClient({
                 )}
               </div>
             </div>
+            <input
+              type="url"
+              placeholder="Google Maps Link (optional — auto-filled when you pick a location)"
+              value={googleMapsUrl}
+              onChange={(e) => setGoogleMapsUrl(e.target.value)}
+              className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-xs"
+            />
             {latitude !== null && longitude !== null && (
               <iframe
                 title="Homestay Map Preview"
