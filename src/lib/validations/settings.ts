@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const safeTextRegex = /^[^<>`$;\\]*$/;
+const safeTextRegex = /^[^<>`$\\]*$/;
 
 export const homestaySettingsSchema = z.object({
   id: z.string().uuid().optional(),
@@ -14,6 +14,11 @@ export const homestaySettingsSchema = z.object({
   address: z.string().trim().min(4).max(250).regex(safeTextRegex),
   phone: z.string().trim().min(8).max(20).regex(/^[+0-9\s-]+$/),
   email: z.string().trim().email().optional().or(z.literal("")),
+  tagline: z.string().trim().max(160).regex(safeTextRegex).optional(),
+  heroSubtitle: z.string().trim().max(500).regex(safeTextRegex).optional(),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+  googleMapsUrl: z.string().trim().url().optional().or(z.literal("")),
   checkInTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   checkOutTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   foodRulesEn: z.string().trim().min(5).max(1000).regex(safeTextRegex),
@@ -100,13 +105,26 @@ export const createMenuItemSchema = z.object({
     .enum(["NASHTA", "LUNCH", "DINNER", "SNACKS", "ALL_DAY"])
     .nullable()
     .optional(),
-  unit: z.enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK"]).default("PLATE"),
+  unit: z
+    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER"])
+    .default("PLATE"),
   purchasePricePaise: z.number().int().min(0).default(0),
   currentStock: z.number().int().min(0).default(0),
   lowStockLimit: z.number().int().min(0).default(5),
   supplierName: z.string().trim().max(120).regex(safeTextRegex).optional(),
-  imageUrl: z.string().trim().url().optional().or(z.literal("")),
+  barcode: z.string().trim().max(64).regex(safeTextRegex).optional(),
+  searchKeywords: z.string().trim().max(200).regex(safeTextRegex).optional(),
+  subCategory: z.string().trim().max(60).regex(safeTextRegex).optional(),
+  prepTimeMins: z.number().int().min(0).max(1440).default(0),
+  imageUrl: imageUrlOrDataUri.optional(),
   showOnBookingSite: z.boolean().default(true),
+});
+
+export const createWholesalerSchema = z.object({
+  homestayId: z.string().uuid(),
+  name: z.string().trim().min(2).max(120).regex(safeTextRegex),
+  phone: z.string().trim().max(20).optional(),
+  notes: z.string().trim().max(200).regex(safeTextRegex).optional(),
 });
 
 export const toggleMenuItemSchema = z.object({

@@ -14,6 +14,11 @@ interface HomestayData {
   address: string;
   phone: string;
   email: string | null;
+  tagline?: string | null;
+  hero_subtitle?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  google_maps_url?: string | null;
   check_in_time: string;
   check_out_time: string;
   food_rules_en: string;
@@ -22,6 +27,13 @@ interface HomestayData {
   booking_policy?: string;
   cancellation_policy?: string;
   terms_text?: string;
+}
+
+interface LocationSuggestion {
+  place_id: number;
+  display_name: string;
+  lat: string;
+  lon: string;
 }
 
 interface RoomData {
@@ -56,12 +68,14 @@ export default function SettingsClient({
   initialMenu,
   initialMedia = [],
   initialCustomAmenities = [],
+  initialWholesalers = [],
 }: {
   initialHomestay: HomestayData | null;
   initialRooms: RoomData[];
   initialMenu: InventoryMenuItem[];
   initialMedia?: MediaData[];
   initialCustomAmenities?: { id: string; label: string }[];
+  initialWholesalers?: { id: string; name: string; phone: string | null }[];
 }) {
   const router = useRouter();
   const [homestayId, setHomestayId] = useState(initialHomestay?.id ?? "");
@@ -78,6 +92,26 @@ export default function SettingsClient({
     initialHomestay?.phone ?? "+919876543210"
   );
   const [hsEmail, setHsEmail] = useState(initialHomestay?.email ?? "");
+  const [hsTagline, setHsTagline] = useState(
+    initialHomestay?.tagline ?? "Coastal Konkan · Authentic Hospitality"
+  );
+  const [hsHeroSubtitle, setHsHeroSubtitle] = useState(
+    initialHomestay?.hero_subtitle ??
+      "Wake up to coconut palms and coastal breezes. Reserve your AC or Non-AC room with just 50% Razorpay advance, instant 15-minute checkout protection, and home-cooked Malvani meals."
+  );
+  const [latitude, setLatitude] = useState<number | null>(
+    initialHomestay?.latitude ?? 16.0124
+  );
+  const [longitude, setLongitude] = useState<number | null>(
+    initialHomestay?.longitude ?? 73.4897
+  );
+  const [googleMapsUrl, setGoogleMapsUrl] = useState(
+    initialHomestay?.google_maps_url ?? ""
+  );
+  const [locationSuggestions, setLocationSuggestions] = useState<
+    LocationSuggestion[]
+  >([]);
+  const [searchingLocation, setSearchingLocation] = useState(false);
   const [checkInTime, setCheckInTime] = useState(
     initialHomestay?.check_in_time?.slice(0, 5) ?? "12:00"
   );
@@ -109,6 +143,7 @@ export default function SettingsClient({
       "Valid government photo ID is mandatory at check-in. Quiet hours begin at 10:30 PM."
   );
   const [hsMsg, setHsMsg] = useState<string | null>(null);
+  const [hsError, setHsError] = useState(false);
 
   // Room inline quick-edit state
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
@@ -124,9 +159,53 @@ export default function SettingsClient({
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaMsg, setMediaMsg] = useState<string | null>(null);
 
+  async function searchLocationSuggestions(query: string) {
+    setHsAddress(query);
+    if (query.trim().length < 3) {
+      setLocationSuggestions([]);
+      return;
+    }
+    setSearchingLocation(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=in&q=${encodeURIComponent(query)}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as LocationSuggestion[];
+        setLocationSuggestions(data);
+      }
+    } catch {
+      // Ignore network errors when offline
+    } finally {
+      setSearchingLocation(false);
+    }
+  }
+
+  function selectLocationSuggestion(s: LocationSuggestion) {
+    const lat = Number(s.lat);
+    const lon = Number(s.lon);
+    setHsAddress(s.display_name.slice(0, 240));
+    setLatitude(lat);
+    setLongitude(lon);
+    setGoogleMapsUrl(`https://www.google.com/maps?q=${lat},${lon}`);
+    setLocationSuggestions([]);
+  }
+
+  function useCurrentGpsLocation() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lon = Number(pos.coords.longitude.toFixed(6));
+      setLatitude(lat);
+      setLongitude(lon);
+      setGoogleMapsUrl(`https://www.google.com/maps?q=${lat},${lon}`);
+    });
+  }
+
   async function saveHomestay(e: React.FormEvent) {
     e.preventDefault();
     setHsMsg(null);
+    setHsError(false);
     const res = await fetch("/api/dashboard/settings/homestay", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -137,6 +216,11 @@ export default function SettingsClient({
         address: hsAddress,
         phone: hsPhone,
         email: hsEmail,
+        tagline: hsTagline,
+        heroSubtitle: hsHeroSubtitle,
+        latitude,
+        longitude,
+        googleMapsUrl,
         checkInTime,
         checkOutTime,
         foodRulesEn,
@@ -149,10 +233,21 @@ export default function SettingsClient({
     });
     const data = await res.json();
     if (!res.ok) {
-      setHsMsg(data.error ?? "Failed to save homestay settings");
+      setHsError(true);
+      const detailText = data.details
+        ? Object.entries(data.details)
+            .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+            .join(" | ")
+        : "";
+      setHsMsg(
+        detailText
+          ? `${data.error ?? "Failed to save homestay settings"} (${detailText})`
+          : (data.error ?? "Failed to save homestay settings")
+      );
     } else {
+      setHsError(false);
       setHomestayId(data.homestay.id);
-      setHsMsg("Homestay settings saved!");
+      setHsMsg("Homestay settings saved & synced to public booking site!");
       router.refresh();
     }
   }
@@ -271,14 +366,36 @@ export default function SettingsClient({
             onChange={(e) => setHsPhone(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
-          <input
-            type="text"
-            required
-            placeholder="Address"
-            value={hsAddress}
-            onChange={(e) => setHsAddress(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2"
-          />
+          <div className="relative sm:col-span-2">
+            <input
+              type="text"
+              required
+              placeholder="Type location / village / beach (auto-suggests places)"
+              value={hsAddress}
+              onChange={(e) => void searchLocationSuggestions(e.target.value)}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+            />
+            {searchingLocation && (
+              <span className="absolute right-3 top-2.5 text-[11px] text-stone-500">
+                Searching...
+              </span>
+            )}
+            {locationSuggestions.length > 0 && (
+              <ul className="absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white shadow-lg">
+                {locationSuggestions.map((s) => (
+                  <li key={s.place_id}>
+                    <button
+                      type="button"
+                      onClick={() => selectLocationSuggestion(s)}
+                      className="w-full px-3 py-2 text-left text-xs hover:bg-amber-50"
+                    >
+                      📍 {s.display_name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <input
             type="email"
             placeholder="Email"
@@ -286,6 +403,54 @@ export default function SettingsClient({
             onChange={(e) => setHsEmail(e.target.value)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
+          <input
+            type="text"
+            placeholder="Public Site Tagline (e.g. Coastal Konkan · Authentic Hospitality)"
+            value={hsTagline}
+            onChange={(e) => setHsTagline(e.target.value)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2 lg:col-span-3"
+          />
+          <textarea
+            rows={2}
+            placeholder="Public Site Hero Subtitle"
+            value={hsHeroSubtitle}
+            onChange={(e) => setHsHeroSubtitle(e.target.value)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-xs sm:col-span-2 lg:col-span-3"
+          />
+          <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:col-span-2 lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-stone-700">
+                Exact Map Pin ({latitude?.toFixed(4) ?? "—"},{" "}
+                {longitude?.toFixed(4) ?? "—"})
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={useCurrentGpsLocation}
+                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  📍 Use My Current GPS
+                </button>
+                {googleMapsUrl && (
+                  <a
+                    href={googleMapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:underline"
+                  >
+                    Open in Google Maps ↗
+                  </a>
+                )}
+              </div>
+            </div>
+            {latitude !== null && longitude !== null && (
+              <iframe
+                title="Homestay Map Preview"
+                className="h-40 w-full rounded-lg border border-stone-200"
+                src={`https://www.openstreetmap.org/export/embed.html?bbox=${longitude - 0.015}%2C${latitude - 0.01}%2C${longitude + 0.015}%2C${latitude + 0.01}&layer=mapnik&marker=${latitude}%2C${longitude}`}
+              />
+            )}
+          </div>
           <label className="text-xs text-stone-600">
             Check-In Time
             <input
@@ -363,7 +528,15 @@ export default function SettingsClient({
         >
           Save Homestay Settings
         </button>
-        {hsMsg && <p className="text-sm font-medium text-emerald-800">{hsMsg}</p>}
+        {hsMsg && (
+          <p
+            className={`text-sm font-medium ${
+              hsError ? "text-red-700" : "text-emerald-800"
+            }`}
+          >
+            {hsMsg}
+          </p>
+        )}
       </form>
 
       {/* 2. Rooms Management */}
@@ -461,7 +634,11 @@ export default function SettingsClient({
       </section>
 
       {/* 3. Polymorphic Inventory, Malvani Menu & Daily Waste Logger */}
-      <InventoryManager homestayId={homestayId} items={initialMenu} />
+      <InventoryManager
+        homestayId={homestayId}
+        items={initialMenu}
+        initialWholesalers={initialWholesalers}
+      />
 
       {/* 4. Property Photos & Videos Tour Manager */}
       <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
