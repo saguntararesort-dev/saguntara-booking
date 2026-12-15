@@ -37,6 +37,13 @@ export async function POST(request: Request) {
     ...(d.googleMapsUrl !== undefined
       ? { google_maps_url: d.googleMapsUrl || null }
       : {}),
+    ...(typeof d.gstEnabled === "boolean"
+      ? { gst_enabled: d.gstEnabled }
+      : {}),
+    ...(d.gstin !== undefined ? { gstin: d.gstin || null } : {}),
+    ...(d.googleReviewUrl !== undefined
+      ? { google_review_url: d.googleReviewUrl || null }
+      : {}),
     check_in_time: d.checkInTime,
     check_out_time: d.checkOutTime,
     food_rules_en: d.foodRulesEn,

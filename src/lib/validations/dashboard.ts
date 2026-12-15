@@ -5,11 +5,15 @@ const safeTextRegex = /^[^<>`$;\\]*$/;
 
 export const walkInBookingSchema = z
   .object({
-    roomId: z.string().uuid("Invalid room ID"),
+    roomId: z.string().uuid("Invalid room ID").optional(),
+    roomIds: z.array(z.string().uuid("Invalid room ID")).min(1).optional(),
     checkInDate: z.string().regex(isoDateRegex),
     checkOutDate: z.string().regex(isoDateRegex),
-    adults: z.number().int().min(1).max(10),
-    children: z.number().int().min(0).max(10).default(0),
+    adults: z.number().int().min(1).max(30),
+    children: z.number().int().min(0).max(20).default(0),
+    extraMattressQty: z.number().int().min(0).max(10).default(0),
+    driverStayIncluded: z.boolean().default(false),
+    securityDepositPaise: z.number().int().min(0).max(10000000).default(0),
     guestName: z
       .string()
       .trim()
@@ -29,6 +33,10 @@ export const walkInBookingSchema = z
       .max(500)
       .regex(safeTextRegex, "Disallowed characters in notes")
       .optional(),
+  })
+  .refine((d) => Boolean(d.roomId || (d.roomIds && d.roomIds.length > 0)), {
+    message: "Select at least one room",
+    path: ["roomIds"],
   })
   .refine((d) => d.checkOutDate > d.checkInDate, {
     message: "Check-out date must be after check-in date",

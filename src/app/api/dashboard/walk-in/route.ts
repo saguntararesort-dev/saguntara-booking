@@ -22,53 +22,83 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  const targetRoomIds = Array.from(
+    new Set(input.roomIds ?? (input.roomId ? [input.roomId] : []))
+  );
   const serviceClient = createServiceClient();
 
-  const { data: room } = await serviceClient
+  const { data: rooms } = await serviceClient
     .from("rooms")
     .select("*")
-    .eq("id", input.roomId)
-    .eq("is_active", true)
-    .maybeSingle();
+    .in("id", targetRoomIds)
+    .eq("is_active", true);
 
-  if (!room) {
-    return NextResponse.json({ error: "Room not found" }, { status: 404 });
+  if (!rooms || rooms.length !== targetRoomIds.length) {
+    return NextResponse.json(
+      { error: "One or more selected rooms not found or inactive" },
+      { status: 404 }
+    );
   }
 
-  if (input.adults > room.max_adults || input.children > room.max_children) {
+  const totalMaxAdults = rooms.reduce((s, r) => s + r.max_adults, 0);
+  const totalMaxChildren = rooms.reduce((s, r) => s + r.max_children, 0);
+  if (input.adults > totalMaxAdults || input.children > totalMaxChildren) {
     return NextResponse.json(
-      { error: "Room occupancy limit exceeded" },
+      { error: "Selected rooms occupancy limit exceeded" },
       { status: 400 }
     );
   }
 
   const { data: seasonalRates } = await serviceClient
     .from("seasonal_pricing")
-    .select("start_date, end_date, nightly_rate_paise")
-    .eq("room_id", input.roomId)
+    .select("room_id, start_date, end_date, nightly_rate_paise")
+    .in("room_id", targetRoomIds)
     .lte("start_date", input.checkOutDate)
     .gte("end_date", input.checkInDate);
 
-  const pricing = calculateRoomPricing({
-    baseRatePaise: room.base_rate_paise,
-    weekendRatePaise: room.weekend_rate_paise,
-    extraAdultRatePaise: room.extra_adult_rate_paise,
-    adults: input.adults,
-    checkInDate: input.checkInDate,
-    checkOutDate: input.checkOutDate,
-    seasonalRates: seasonalRates ?? [],
-    discountEnabled: room.discount_enabled,
-    discountPercent: room.discount_percent,
-  });
+  let combinedRoomTotalPaise = 0;
+  let nights = 1;
+  const roomBookingsPayload: Array<{
+    room_id: string;
+    nightly_rate_paise: number;
+    selected_mode: "AC" | "NON_AC";
+  }> = [];
 
-  const advancePaidPaise = input.collectHalfAdvance
-    ? pricing.advanceAmountPaise
-    : 0;
+  for (let idx = 0; idx < rooms.length; idx++) {
+    const r = rooms[idx];
+    const roomSeasons = (seasonalRates ?? []).filter((s) => s.room_id === r.id);
+    const pricing = calculateRoomPricing({
+      baseRatePaise: r.base_rate_paise,
+      weekendRatePaise: r.weekend_rate_paise,
+      extraAdultRatePaise: r.extra_adult_rate_paise,
+      adults: idx === 0 ? input.adults : 1,
+      checkInDate: input.checkInDate,
+      checkOutDate: input.checkOutDate,
+      seasonalRates: roomSeasons,
+      discountEnabled: r.discount_enabled,
+      discountPercent: r.discount_percent,
+    });
+    nights = pricing.nights;
+    combinedRoomTotalPaise += pricing.roomTotalPaise;
+    roomBookingsPayload.push({
+      room_id: r.id,
+      nightly_rate_paise: Math.round(pricing.roomTotalPaise / pricing.nights),
+      selected_mode: r.category,
+    });
+  }
+
+  // Add Extra Mattress charges (₹500 / night per mattress)
+  const extraMattressTotalPaise = input.extraMattressQty * 50000 * nights;
+  combinedRoomTotalPaise += extraMattressTotalPaise;
+
+  const advanceAmountPaise = Math.round(combinedRoomTotalPaise * 0.5);
+  const advancePaidPaise = input.collectHalfAdvance ? advanceAmountPaise : 0;
   const finalBalancePaise = Math.max(
     0,
-    pricing.roomTotalPaise - advancePaidPaise
+    combinedRoomTotalPaise - advancePaidPaise
   );
 
+  const primaryRoom = rooms[0];
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const bookingCode = `SGT-${datePart}-${crypto
     .randomBytes(2)
@@ -79,8 +109,8 @@ export async function POST(request: Request) {
     .from("bookings")
     .insert({
       booking_code: bookingCode,
-      homestay_id: room.homestay_id,
-      room_id: room.id,
+      homestay_id: primaryRoom.homestay_id,
+      room_id: primaryRoom.id,
       guest_name: input.guestName,
       guest_phone: input.guestPhone,
       guest_email: input.guestEmail || null,
@@ -88,10 +118,13 @@ export async function POST(request: Request) {
       check_out_date: input.checkOutDate,
       adults: input.adults,
       children: input.children,
+      extra_mattress_qty: input.extraMattressQty,
+      driver_stay_included: input.driverStayIncluded,
+      security_deposit_paise: input.securityDepositPaise,
       status: "CONFIRMED",
       source: input.source,
-      room_total_paise: pricing.roomTotalPaise,
-      advance_amount_paise: pricing.advanceAmountPaise,
+      room_total_paise: combinedRoomTotalPaise,
+      advance_amount_paise: advanceAmountPaise,
       advance_paid_paise: advancePaidPaise,
       final_balance_paise: finalBalancePaise,
       notes: input.notes ?? null,
@@ -110,6 +143,32 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Failed to create walk-in booking" },
       { status: 500 }
+    );
+  }
+
+  // Insert multi-room rows into booking_rooms (enforces btree_gist overlap lock per room)
+  const { error: brError } = await serviceClient.from("booking_rooms").insert(
+    roomBookingsPayload.map((rb) => ({
+      booking_id: booking.id,
+      room_id: rb.room_id,
+      check_in_date: input.checkInDate,
+      check_out_date: input.checkOutDate,
+      nightly_rate_paise: rb.nightly_rate_paise,
+      selected_mode: rb.selected_mode,
+      status: "CONFIRMED" as const,
+    }))
+  );
+
+  if (brError) {
+    await serviceClient.from("bookings").delete().eq("id", booking.id);
+    return NextResponse.json(
+      {
+        error:
+          brError.code === "23P01"
+            ? "One of the selected rooms is already booked for these dates"
+            : "Failed to lock multi-room reservation",
+      },
+      { status: brError.code === "23P01" ? 409 : 500 }
     );
   }
 

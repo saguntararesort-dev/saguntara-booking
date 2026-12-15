@@ -59,6 +59,10 @@ export type Database = {
           booking_policy: string;
           cancellation_policy: string;
           terms_text: string;
+          gst_enabled: boolean;
+          gstin: string | null;
+          google_review_url: string | null;
+          ical_export_token: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -82,6 +86,10 @@ export type Database = {
           booking_policy?: string;
           cancellation_policy?: string;
           terms_text?: string;
+          gst_enabled?: boolean;
+          gstin?: string | null;
+          google_review_url?: string | null;
+          ical_export_token?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -105,6 +113,10 @@ export type Database = {
           booking_policy?: string;
           cancellation_policy?: string;
           terms_text?: string;
+          gst_enabled?: boolean;
+          gstin?: string | null;
+          google_review_url?: string | null;
+          ical_export_token?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -166,7 +178,11 @@ export type Database = {
           discount_enabled: boolean;
           discount_percent: number;
           photos: Json;
+          housekeeping_status: "CLEAN" | "DIRTY" | "INSPECTING";
           is_active: boolean;
+          is_archived: boolean;
+          deleted_at: string | null;
+          deleted_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -192,7 +208,11 @@ export type Database = {
           discount_enabled?: boolean;
           discount_percent?: number;
           photos?: Json;
+          housekeeping_status?: "CLEAN" | "DIRTY" | "INSPECTING";
           is_active?: boolean;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -218,7 +238,11 @@ export type Database = {
           discount_enabled?: boolean;
           discount_percent?: number;
           photos?: Json;
+          housekeeping_status?: "CLEAN" | "DIRTY" | "INSPECTING";
           is_active?: boolean;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -307,6 +331,10 @@ export type Database = {
           refund_amount_paise: number;
           refund_status: "NONE" | "PENDING" | "PROCESSED" | "FAILED";
           razorpay_refund_id: string | null;
+          extra_mattress_qty: number;
+          driver_stay_included: boolean;
+          security_deposit_paise: number;
+          is_locked: boolean;
           created_by: string | null;
           created_at: string;
           updated_at: string;
@@ -349,6 +377,10 @@ export type Database = {
           refund_amount_paise?: number;
           refund_status?: "NONE" | "PENDING" | "PROCESSED" | "FAILED";
           razorpay_refund_id?: string | null;
+          extra_mattress_qty?: number;
+          driver_stay_included?: boolean;
+          security_deposit_paise?: number;
+          is_locked?: boolean;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -391,6 +423,10 @@ export type Database = {
           refund_amount_paise?: number;
           refund_status?: "NONE" | "PENDING" | "PROCESSED" | "FAILED";
           razorpay_refund_id?: string | null;
+          extra_mattress_qty?: number;
+          driver_stay_included?: boolean;
+          security_deposit_paise?: number;
+          is_locked?: boolean;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -509,6 +545,9 @@ export type Database = {
           prep_time_mins: number;
           image_url: string | null;
           show_on_booking_site: boolean;
+          is_archived: boolean;
+          deleted_at: string | null;
+          deleted_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -537,6 +576,9 @@ export type Database = {
           prep_time_mins?: number;
           image_url?: string | null;
           show_on_booking_site?: boolean;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -565,6 +607,9 @@ export type Database = {
           prep_time_mins?: number;
           image_url?: string | null;
           show_on_booking_site?: boolean;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -903,6 +948,201 @@ export type Database = {
           notes?: string | null;
           recorded_by?: string | null;
           idempotency_key?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      booking_rooms: {
+        Row: {
+          id: string;
+          booking_id: string;
+          room_id: string;
+          check_in_date: string;
+          check_out_date: string;
+          nightly_rate_paise: number;
+          selected_mode: "AC" | "NON_AC";
+          status: BookingStatus;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          room_id: string;
+          check_in_date: string;
+          check_out_date: string;
+          nightly_rate_paise: number;
+          selected_mode?: "AC" | "NON_AC";
+          status?: BookingStatus;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          room_id?: string;
+          check_in_date?: string;
+          check_out_date?: string;
+          nightly_rate_paise?: number;
+          selected_mode?: "AC" | "NON_AC";
+          status?: BookingStatus;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      supplier_payables: {
+        Row: {
+          id: string;
+          homestay_id: string;
+          supplier_name: string;
+          amount_paise: number;
+          paid_paise: number;
+          due_date: string | null;
+          status: "UNPAID" | "PARTIAL" | "PAID";
+          notes: string | null;
+          is_archived: boolean;
+          deleted_at: string | null;
+          deleted_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id: string;
+          supplier_name: string;
+          amount_paise: number;
+          paid_paise?: number;
+          due_date?: string | null;
+          status?: "UNPAID" | "PARTIAL" | "PAID";
+          notes?: string | null;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string;
+          supplier_name?: string;
+          amount_paise?: number;
+          paid_paise?: number;
+          due_date?: string | null;
+          status?: "UNPAID" | "PARTIAL" | "PAID";
+          notes?: string | null;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      refunds: {
+        Row: {
+          id: string;
+          booking_id: string;
+          payment_id: string | null;
+          razorpay_refund_id: string | null;
+          amount_paise: number;
+          status: "PENDING" | "PROCESSED" | "FAILED";
+          reason: string;
+          initiated_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          payment_id?: string | null;
+          razorpay_refund_id?: string | null;
+          amount_paise: number;
+          status?: "PENDING" | "PROCESSED" | "FAILED";
+          reason: string;
+          initiated_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          payment_id?: string | null;
+          razorpay_refund_id?: string | null;
+          amount_paise?: number;
+          status?: "PENDING" | "PROCESSED" | "FAILED";
+          reason?: string;
+          initiated_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      external_calendar_blocks: {
+        Row: {
+          id: string;
+          homestay_id: string;
+          room_id: string;
+          source: string;
+          external_uid: string;
+          summary: string | null;
+          start_date: string;
+          end_date: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id: string;
+          room_id: string;
+          source?: string;
+          external_uid: string;
+          summary?: string | null;
+          start_date: string;
+          end_date: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string;
+          room_id?: string;
+          source?: string;
+          external_uid?: string;
+          summary?: string | null;
+          start_date?: string;
+          end_date?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      audit_logs: {
+        Row: {
+          id: string;
+          homestay_id: string | null;
+          actor_id: string | null;
+          actor_role: string;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          reason: string;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id?: string | null;
+          actor_id?: string | null;
+          actor_role: string;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          reason: string;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string | null;
+          actor_id?: string | null;
+          actor_role?: string;
+          action?: string;
+          entity_type?: string;
+          entity_id?: string;
+          reason?: string;
+          metadata?: Json;
           created_at?: string;
         };
         Relationships: [];

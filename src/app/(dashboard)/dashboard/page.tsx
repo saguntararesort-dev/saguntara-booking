@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import WalkInBookingForm from "@/components/dashboard/WalkInBookingForm";
+import TapeChart from "@/components/dashboard/TapeChart";
 import DashboardBookingsClient, {
   type DashboardBookingRow,
 } from "@/components/dashboard/DashboardBookingsClient";
@@ -8,11 +9,19 @@ import { formatInr } from "@/services/pricing";
 export default async function DashboardPage() {
   const supabase = await createClient();
 
-  const [{ data: rooms }, { data: bookings }] = await Promise.all([
+  const [
+    { data: rooms },
+    { data: bookings },
+    { data: bookingRooms },
+    { data: otaBlocks },
+  ] = await Promise.all([
     supabase
       .from("rooms")
-      .select("id, name, room_number, category, base_rate_paise")
+      .select(
+        "id, name, room_number, category, base_rate_paise, housekeeping_status"
+      )
       .eq("is_active", true)
+      .eq("is_archived", false)
       .order("room_number", { ascending: true }),
     supabase
       .from("bookings")
@@ -20,11 +29,47 @@ export default async function DashboardPage() {
         "id, booking_code, guest_name, guest_phone, check_in_date, check_out_date, status, source, room_id, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, final_balance_paise, bill_status, updated_at, rooms(room_number, name)"
       )
       .order("check_in_date", { ascending: false })
-      .limit(25),
+      .limit(35),
+    supabase
+      .from("booking_rooms")
+      .select("booking_id, room_id, check_in_date, check_out_date, status, rooms(room_number, name)")
+      .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"]),
+    supabase
+      .from("external_calendar_blocks")
+      .select("id, room_id, source, summary, start_date, end_date"),
   ]);
 
   const allRooms = rooms ?? [];
   const allBookings = bookings ?? [];
+  const bookingMap = new Map(allBookings.map((b) => [b.id, b]));
+
+  const tapeBlocks = [
+    ...(bookingRooms ?? []).map((br) => {
+      const b = bookingMap.get(br.booking_id);
+      return {
+        bookingId: br.booking_id,
+        bookingCode: b?.booking_code ?? "",
+        guestName: b?.guest_name ?? "Guest",
+        roomId: br.room_id,
+        checkInDate: br.check_in_date,
+        checkOutDate: br.check_out_date,
+        status: br.status,
+      };
+    }),
+    ...allBookings
+      .filter(
+        (b) => !(bookingRooms ?? []).some((br) => br.booking_id === b.id)
+      )
+      .map((b) => ({
+        bookingId: b.id,
+        bookingCode: b.booking_code,
+        guestName: b.guest_name,
+        roomId: b.room_id,
+        checkInDate: b.check_in_date,
+        checkOutDate: b.check_out_date,
+        status: b.status,
+      })),
+  ];
   const activeCount = allBookings.filter(
     (b) => b.status === "CONFIRMED" || b.status === "CHECKED_IN"
   ).length;
@@ -78,6 +123,24 @@ export default async function DashboardPage() {
           </span>
         </article>
       </section>
+
+      <TapeChart
+        rooms={allRooms.map((r) => ({
+          id: r.id,
+          name: r.name,
+          room_number: r.room_number,
+          housekeeping_status: r.housekeeping_status ?? "CLEAN",
+        }))}
+        bookings={tapeBlocks}
+        otaBlocks={(otaBlocks ?? []).map((o) => ({
+          id: o.id,
+          roomId: o.room_id,
+          source: o.source,
+          summary: o.summary,
+          startDate: o.start_date,
+          endDate: o.end_date,
+        }))}
+      />
 
       <WalkInBookingForm rooms={allRooms} />
 

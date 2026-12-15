@@ -14,6 +14,9 @@ export interface PosFolioCalculation {
   discountPaise: number;
   advancePaidPaise: number;
   grossSubtotalPaise: number;
+  gstEnabled: boolean;
+  cgstPaise: number;
+  sgstPaise: number;
   baseBalanceDuePaise: number;
   onlineGrossUp: GrossUpResult;
 }
@@ -24,6 +27,7 @@ export function calculatePosFolioBalance(params: {
   extraChargesPaise: number;
   discountPaise: number;
   advancePaidPaise: number;
+  gstEnabled?: boolean;
 }): PosFolioCalculation {
   const foodTotalPaise = params.items.reduce(
     (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.unitPricePaise),
@@ -33,11 +37,16 @@ export function calculatePosFolioBalance(params: {
   const extraChargesPaise = Math.max(0, params.extraChargesPaise);
   const discountPaise = Math.max(0, params.discountPaise);
   const advancePaidPaise = Math.max(0, params.advancePaidPaise);
+  const gstEnabled = Boolean(params.gstEnabled);
 
   const grossSubtotalPaise = roomTotalPaise + foodTotalPaise + extraChargesPaise;
+  const taxablePaise = Math.max(0, grossSubtotalPaise - discountPaise);
+  const cgstPaise = gstEnabled ? Math.round(taxablePaise * 0.06) : 0;
+  const sgstPaise = gstEnabled ? Math.round(taxablePaise * 0.06) : 0;
+
   const baseBalanceDuePaise = Math.max(
     0,
-    grossSubtotalPaise - discountPaise - advancePaidPaise
+    taxablePaise + cgstPaise + sgstPaise - advancePaidPaise
   );
 
   return {
@@ -47,8 +56,32 @@ export function calculatePosFolioBalance(params: {
     discountPaise,
     advancePaidPaise,
     grossSubtotalPaise,
+    gstEnabled,
+    cgstPaise,
+    sgstPaise,
     baseBalanceDuePaise,
     onlineGrossUp: calculateOnlineGrossUp(baseBalanceDuePaise),
+  };
+}
+
+export function calculateSplitPaymentGrossUp(params: {
+  baseBalanceDuePaise: number;
+  cashPartPaise: number;
+}): {
+  cashPartPaise: number;
+  remainingOnlineBasePaise: number;
+  onlineGrossUp: GrossUpResult;
+  totalCollectedAcrossModesPaise: number;
+} {
+  const base = Math.max(0, params.baseBalanceDuePaise);
+  const cashPartPaise = Math.min(base, Math.max(0, params.cashPartPaise));
+  const remainingOnlineBasePaise = Math.max(0, base - cashPartPaise);
+  const onlineGrossUp = calculateOnlineGrossUp(remainingOnlineBasePaise);
+  return {
+    cashPartPaise,
+    remainingOnlineBasePaise,
+    onlineGrossUp,
+    totalCollectedAcrossModesPaise: cashPartPaise + onlineGrossUp.grossAmountPaise,
   };
 }
 
@@ -66,6 +99,10 @@ export interface CleanCustomerInvoice {
   checkInDate: string;
   checkOutDate: string;
   billStatus: "DRAFT" | "FINALIZED";
+  gstEnabled: boolean;
+  gstin?: string | null;
+  cgstPaise: number;
+  sgstPaise: number;
   roomTotalPaise: number;
   extraChargesPaise: number;
   discountPaise: number;
@@ -86,6 +123,8 @@ export function serializeCleanInvoice(params: {
   checkInDate: string;
   checkOutDate: string;
   billStatus: "DRAFT" | "FINALIZED";
+  gstEnabled?: boolean;
+  gstin?: string | null;
   roomTotalPaise: number;
   extraChargesPaise: number;
   discountPaise: number;
@@ -111,6 +150,7 @@ export function serializeCleanInvoice(params: {
     extraChargesPaise: params.extraChargesPaise,
     discountPaise: params.discountPaise,
     advancePaidPaise: params.advancePaidPaise,
+    gstEnabled: params.gstEnabled,
   });
 
   return {
@@ -120,6 +160,10 @@ export function serializeCleanInvoice(params: {
     checkInDate: params.checkInDate,
     checkOutDate: params.checkOutDate,
     billStatus: params.billStatus,
+    gstEnabled: calc.gstEnabled,
+    gstin: params.gstin ?? null,
+    cgstPaise: calc.cgstPaise,
+    sgstPaise: calc.sgstPaise,
     roomTotalPaise: calc.roomTotalPaise,
     extraChargesPaise: calc.extraChargesPaise,
     discountPaise: calc.discountPaise,

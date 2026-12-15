@@ -97,6 +97,7 @@ export default async function HomePage() {
           "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, max_adults, max_children, amenities, description, image_url, bed_type, bathroom_type, has_balcony, weekend_rate_paise, discount_enabled, discount_percent, photos"
         )
         .eq("is_active", true)
+        .eq("is_archived", false)
         .order("base_rate_paise", { ascending: true });
 
       if (dbRooms && dbRooms.length > 0) {
@@ -109,6 +110,7 @@ export default async function HomePage() {
           "id, category, name_en, name_mr, name_hi, price_paise, item_type, cuisine_type, meal_slot, unit, image_url"
         )
         .eq("is_available", true)
+        .eq("is_archived", false)
         .eq("show_on_booking_site", true);
 
       if (dbMenu && dbMenu.length > 0) {

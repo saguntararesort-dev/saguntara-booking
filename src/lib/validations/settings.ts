@@ -19,6 +19,9 @@ export const homestaySettingsSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   googleMapsUrl: z.string().trim().url().optional().or(z.literal("")),
+  gstEnabled: z.boolean().optional(),
+  gstin: z.string().trim().max(20).regex(/^[A-Z0-9]*$/i).optional().or(z.literal("")),
+  googleReviewUrl: z.string().trim().url().optional().or(z.literal("")),
   checkInTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   checkOutTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   foodRulesEn: z.string().trim().min(5).max(1000).regex(safeTextRegex),
@@ -131,6 +134,27 @@ export const toggleMenuItemSchema = z.object({
   menuItemId: z.string().uuid(),
   isAvailable: z.boolean().optional(),
   showOnBookingSite: z.boolean().optional(),
+  nameEn: z.string().trim().min(2).max(120).regex(safeTextRegex).optional(),
+  pricePaise: z.number().int().min(0).optional(),
+  purchasePricePaise: z.number().int().min(0).optional(),
+  currentStock: z.number().int().min(0).optional(),
+  lowStockLimit: z.number().int().min(0).optional(),
+  supplierName: z.string().trim().max(120).regex(safeTextRegex).nullable().optional(),
+  barcode: z.string().trim().max(64).regex(safeTextRegex).nullable().optional(),
+  searchKeywords: z.string().trim().max(200).regex(safeTextRegex).nullable().optional(),
+});
+
+export const deleteLockSchema = z.object({
+  id: z.string().uuid(),
+  confirmPhrase: z.string().trim().min(1).max(120),
+  reason: z.string().trim().min(5).max(300).regex(safeTextRegex),
+});
+
+export const icalSyncSchema = z.object({
+  homestayId: z.string().uuid(),
+  roomId: z.string().uuid(),
+  source: z.enum(["AIRBNB", "BOOKING_COM", "ICAL"]).default("ICAL"),
+  icalUrl: z.string().trim().url(),
 });
 
 export const customAmenitySchema = z.object({

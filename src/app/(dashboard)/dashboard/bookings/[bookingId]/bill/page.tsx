@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { canAccessOwnerFinance, getCurrentUserWithRole } from "@/lib/auth/rbac";
 import BookingPosClient from "@/components/dashboard/BookingPosClient";
 import type {
   DraftBillItem,
@@ -15,13 +16,21 @@ export default async function BookingBillPage({
 }) {
   const { bookingId } = await params;
   const supabase = await createClient();
+  const session = await getCurrentUserWithRole();
+  const isOwner = session ? canAccessOwnerFinance(session.role) : false;
 
   const [
+    { data: homestay },
     { data: booking },
     { data: orders },
     { data: menu },
     { data: allOrders },
   ] = await Promise.all([
+    supabase
+      .from("homestays")
+      .select("gst_enabled, gstin")
+      .limit(1)
+      .maybeSingle(),
     supabase
       .from("bookings")
       .select(
@@ -110,6 +119,9 @@ export default async function BookingBillPage({
       initialBooking={initialBooking}
       initialItems={initialItems}
       initialMenu={initialMenu}
+      gstEnabled={homestay?.gst_enabled ?? false}
+      gstin={homestay?.gstin ?? null}
+      isOwner={isOwner}
     />
   );
 }

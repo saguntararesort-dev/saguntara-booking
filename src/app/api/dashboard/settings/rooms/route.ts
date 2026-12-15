@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import {
   createRoomSchema,
+  deleteLockSchema,
   updateRoomSchema,
 } from "@/lib/validations/settings";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { writeAuditLog } from "@/services/audit";
 import type { Database } from "@/types/database";
 
 export async function POST(request: Request) {
@@ -107,4 +109,67 @@ export async function PATCH(request: Request) {
   }
 
   return NextResponse.json({ room: data });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await authorizeApiRole(["owner"]);
+  if (!auth.ok) return auth.response;
+
+  const rawBody = await request.json().catch(() => null);
+  const parsed = deleteLockSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Delete confirmation and reason (5+ chars) required" },
+      { status: 400 }
+    );
+  }
+
+  const { id, confirmPhrase, reason } = parsed.data;
+  const serviceClient = createServiceClient();
+  const { data: room } = await serviceClient
+    .from("rooms")
+    .select("id, homestay_id, name, room_number")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!room) {
+    return NextResponse.json({ error: "Room not found" }, { status: 404 });
+  }
+
+  const phraseOk =
+    confirmPhrase.toUpperCase() === "DELETE" ||
+    confirmPhrase.toLowerCase() === room.name.toLowerCase();
+  if (!phraseOk) {
+    return NextResponse.json(
+      { error: "Confirmation phrase mismatch" },
+      { status: 400 }
+    );
+  }
+
+  const { error } = await serviceClient
+    .from("rooms")
+    .update({
+      is_active: false,
+      is_archived: true,
+      deleted_at: new Date().toISOString(),
+      deleted_by: auth.userId,
+    })
+    .eq("id", id);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  await writeAuditLog({
+    homestayId: room.homestay_id,
+    actorId: auth.userId,
+    actorRole: auth.role,
+    action: "ARCHIVE_ROOM",
+    entityType: "room",
+    entityId: room.id,
+    reason,
+    metadata: { roomNumber: room.room_number, name: room.name },
+  });
+
+  return NextResponse.json({ archived: true, id: room.id });
 }

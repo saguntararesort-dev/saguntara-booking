@@ -20,15 +20,18 @@ export default async function SettingsPage() {
     { data: media },
     { data: customAmenities },
     { data: wholesalers },
+    { data: auditLogs },
   ] = await Promise.all([
     supabase.from("homestays").select("*").limit(1).maybeSingle(),
     supabase
       .from("rooms")
       .select("*")
+      .eq("is_archived", false)
       .order("room_number", { ascending: true }),
     supabase
       .from("food_menu")
       .select("*")
+      .eq("is_archived", false)
       .order("category", { ascending: true }),
     supabase
       .from("property_media")
@@ -42,6 +45,11 @@ export default async function SettingsPage() {
       .from("wholesalers")
       .select("id, name, phone")
       .order("name", { ascending: true }),
+    supabase
+      .from("audit_logs")
+      .select("id, actor_role, action, entity_type, entity_id, reason, created_at")
+      .order("created_at", { ascending: false })
+      .limit(30),
   ]);
 
   return (
@@ -52,6 +60,7 @@ export default async function SettingsPage() {
       initialMedia={media ?? []}
       initialCustomAmenities={customAmenities ?? []}
       initialWholesalers={wholesalers ?? []}
+      initialAuditLogs={auditLogs ?? []}
     />
   );
 }
