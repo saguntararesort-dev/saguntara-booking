@@ -79,6 +79,8 @@ test.describe("Saguntara Homestay Guest Search-to-Checkout Flow", () => {
     await expect(page).toHaveURL(/\/login/);
 
     for (const path of [
+      "/tour",
+      "/my-bookings",
       "/contact",
       "/cancellation-policy",
       "/terms",

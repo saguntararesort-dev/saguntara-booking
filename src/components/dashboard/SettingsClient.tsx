@@ -6,6 +6,17 @@ import { formatInr } from "@/services/pricing";
 import type { RoomCategory } from "@/types/database";
 import RoomWizard from "./RoomWizard";
 import InventoryManager, { type InventoryMenuItem } from "./InventoryManager";
+import DeleteLockModal from "./DeleteLockModal";
+
+interface AuditLogRow {
+  id: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  reason: string;
+  created_at: string;
+}
 
 interface HomestayData {
   id: string;
@@ -19,6 +30,9 @@ interface HomestayData {
   latitude?: number | null;
   longitude?: number | null;
   google_maps_url?: string | null;
+  gst_enabled?: boolean;
+  gstin?: string | null;
+  google_review_url?: string | null;
   check_in_time: string;
   check_out_time: string;
   food_rules_en: string;
@@ -69,6 +83,7 @@ export default function SettingsClient({
   initialMedia = [],
   initialCustomAmenities = [],
   initialWholesalers = [],
+  initialAuditLogs = [],
 }: {
   initialHomestay: HomestayData | null;
   initialRooms: RoomData[];
@@ -76,8 +91,12 @@ export default function SettingsClient({
   initialMedia?: MediaData[];
   initialCustomAmenities?: { id: string; label: string }[];
   initialWholesalers?: { id: string; name: string; phone: string | null }[];
+  initialAuditLogs?: AuditLogRow[];
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<
+    "profile" | "rooms" | "inventory" | "media" | "ical_audit"
+  >("profile");
   const [homestayId, setHomestayId] = useState(initialHomestay?.id ?? "");
   const [hsName, setHsName] = useState(
     initialHomestay?.name ?? "Saguntara Homestay"
@@ -108,6 +127,22 @@ export default function SettingsClient({
   const [googleMapsUrl, setGoogleMapsUrl] = useState(
     initialHomestay?.google_maps_url ?? ""
   );
+  const [gstEnabled, setGstEnabled] = useState(
+    initialHomestay?.gst_enabled ?? false
+  );
+  const [gstin, setGstin] = useState(initialHomestay?.gstin ?? "");
+  const [googleReviewUrl, setGoogleReviewUrl] = useState(
+    initialHomestay?.google_review_url ?? ""
+  );
+  const [deleteRoomTarget, setDeleteRoomTarget] = useState<RoomData | null>(
+    null
+  );
+  const [icalRoomId, setIcalRoomId] = useState(initialRooms[0]?.id ?? "");
+  const [icalSource, setIcalSource] = useState<"AIRBNB" | "BOOKING_COM" | "ICAL">(
+    "AIRBNB"
+  );
+  const [icalUrl, setIcalUrl] = useState("");
+  const [icalMsg, setIcalMsg] = useState<string | null>(null);
   const [locationSuggestions, setLocationSuggestions] = useState<
     LocationSuggestion[]
   >([]);
@@ -221,6 +256,9 @@ export default function SettingsClient({
         latitude,
         longitude,
         googleMapsUrl,
+        gstEnabled,
+        gstin,
+        googleReviewUrl,
         checkInTime,
         checkOutTime,
         foodRulesEn,
@@ -321,19 +359,69 @@ export default function SettingsClient({
     router.refresh();
   }
 
+  async function handleIcalSync(e: React.FormEvent) {
+    e.preventDefault();
+    setIcalMsg(null);
+    const res = await fetch("/api/dashboard/settings/ical", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        homestayId,
+        roomId: icalRoomId,
+        source: icalSource,
+        icalUrl,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setIcalMsg(data.error ?? "Failed to sync iCal feed");
+    } else {
+      setIcalMsg(`Synced ${data.importedCount} external calendar blocks!`);
+      setIcalUrl("");
+      router.refresh();
+    }
+  }
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-stone-900">
-          Owner Setup: Homestay, Rooms &amp; Malvani Services
+          Settings &amp; Master Management
         </h1>
         <p className="text-sm text-stone-600">
-          Configure homestay profile, add AC/Non-AC rooms, and manage Malvani
-          menu items.
+          Configure homestay profile, rooms, polymorphic inventory, visual tour,
+          OTA iCal sync, and security audit logs.
         </p>
       </div>
 
+      {/* 5-Tab Settings Navigation */}
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-xs">
+        {(
+          [
+            ["profile", "1. Profile, Map & Policies"],
+            ["rooms", "2. Rooms Manager"],
+            ["inventory", "3. Food & Retail Inventory"],
+            ["media", "4. Visual Tour & Media"],
+            ["ical_audit", "5. OTA iCal & Audit Logs"],
+          ] as const
+        ).map(([tabKey, label]) => (
+          <button
+            key={tabKey}
+            type="button"
+            onClick={() => setActiveTab(tabKey)}
+            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              activeTab === tabKey
+                ? "bg-amber-800 text-white shadow-xs"
+                : "text-stone-700 hover:bg-stone-100"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* 1. Homestay Profile */}
+      {activeTab === "profile" && (
       <form
         onSubmit={saveHomestay}
         className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
@@ -535,6 +623,35 @@ export default function SettingsClient({
               className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs"
             />
           </label>
+            <label className="text-xs font-medium text-stone-700">
+              Google Review URL (sent post-checkout)
+              <input
+                type="url"
+                placeholder="https://g.page/r/..."
+                value={googleReviewUrl}
+                onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:col-span-2 lg:col-span-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-stone-800">
+                <input
+                  type="checkbox"
+                  checked={gstEnabled}
+                  onChange={(e) => setGstEnabled(e.target.checked)}
+                />
+                Enable GST Tax Breakdown on Invoices (CGST + SGST)
+              </label>
+              {gstEnabled && (
+                <input
+                  type="text"
+                  placeholder="GSTIN (e.g. 27ABCDE1234F1Z5)"
+                  value={gstin}
+                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                  className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs uppercase"
+                />
+              )}
+            </div>
         </div>
         <button
           type="submit"
@@ -552,8 +669,10 @@ export default function SettingsClient({
           </p>
         )}
       </form>
+      )}
 
       {/* 2. Rooms Management */}
+      {activeTab === "rooms" && (
       <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-stone-900">
           2. Add &amp; Manage Rooms (3-Step Wizard + AC / Non-AC)
@@ -641,20 +760,31 @@ export default function SettingsClient({
                 >
                   {r.is_active ? "Active (Click to Pause)" : "Paused"}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteRoomTarget(r)}
+                  className="rounded bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                >
+                  Archive
+                </button>
               </div>
             </div>
           ))}
         </div>
       </section>
+      )}
 
       {/* 3. Polymorphic Inventory, Malvani Menu & Daily Waste Logger */}
+      {activeTab === "inventory" && (
       <InventoryManager
         homestayId={homestayId}
         items={initialMenu}
         initialWholesalers={initialWholesalers}
       />
+      )}
 
       {/* 4. Property Photos & Videos Tour Manager */}
+      {activeTab === "media" && (
       <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-stone-900">
           4. Customize Visual Tour Photos &amp; Videos (/tour)
@@ -756,6 +886,151 @@ export default function SettingsClient({
           ))}
         </div>
       </section>
+      )}
+
+      {/* 5. OTA iCal Sync & Security Audit Logs */}
+      {activeTab === "ical_audit" && (
+        <div className="space-y-6">
+          <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-semibold text-stone-900">
+              OTA Calendar Sync (Airbnb / Booking.com `.ics`)
+            </h2>
+            <p className="text-xs text-stone-600">
+              Share your room&apos;s `.ics` export URL with Airbnb/Booking.com,
+              or paste their `.ics` URL below to block OTA dates.
+            </p>
+            <div className="space-y-1.5">
+              {initialRooms.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 px-3 py-2 text-xs"
+                >
+                  <span className="font-semibold">
+                    Room #{r.room_number} ({r.name}) Export URL:
+                  </span>
+                  <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] text-amber-900">
+                    /api/ical/{r.id}
+                  </code>
+                </div>
+              ))}
+            </div>
+
+            <form
+              onSubmit={handleIcalSync}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-4"
+            >
+              <select
+                value={icalRoomId}
+                onChange={(e) => setIcalRoomId(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-xs"
+              >
+                {initialRooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    Room #{r.room_number} ({r.name})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={icalSource}
+                onChange={(e) =>
+                  setIcalSource(
+                    e.target.value as "AIRBNB" | "BOOKING_COM" | "ICAL"
+                  )
+                }
+                className="rounded-lg border border-stone-300 px-3 py-2 text-xs"
+              >
+                <option value="AIRBNB">Airbnb</option>
+                <option value="BOOKING_COM">Booking.com</option>
+                <option value="ICAL">Other iCal</option>
+              </select>
+              <input
+                type="url"
+                required
+                placeholder="https://.../calendar.ics"
+                value={icalUrl}
+                onChange={(e) => setIcalUrl(e.target.value)}
+                className="rounded-lg border border-stone-300 px-3 py-2 text-xs sm:col-span-2"
+              />
+              <button
+                type="submit"
+                disabled={!homestayId || !icalRoomId}
+                className="rounded-lg bg-amber-800 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-50 sm:col-span-4"
+              >
+                Sync External iCal Calendar
+              </button>
+            </form>
+            {icalMsg && (
+              <p className="text-xs font-semibold text-emerald-800">{icalMsg}</p>
+            )}
+          </section>
+
+          <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-semibold text-stone-900">
+              Security &amp; Financial Audit Logs (Read-Only)
+            </h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
+                  <tr>
+                    <th className="px-3 py-2">Time</th>
+                    <th className="px-3 py-2">Role</th>
+                    <th className="px-3 py-2">Action</th>
+                    <th className="px-3 py-2">Entity</th>
+                    <th className="px-3 py-2">Reason</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {initialAuditLogs.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-3 py-6 text-center text-stone-500"
+                      >
+                        No audit events logged yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    initialAuditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="px-3 py-2 font-mono">
+                          {new Date(log.created_at).toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-3 py-2 uppercase">{log.actor_role}</td>
+                        <td className="px-3 py-2 font-semibold">{log.action}</td>
+                        <td className="px-3 py-2">{log.entity_type}</td>
+                        <td className="px-3 py-2">{log.reason}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <DeleteLockModal
+        open={Boolean(deleteRoomTarget)}
+        entityLabel="Room"
+        itemName={deleteRoomTarget?.name ?? ""}
+        onClose={() => setDeleteRoomTarget(null)}
+        onConfirm={async ({ confirmPhrase, reason }) => {
+          if (!deleteRoomTarget) return { ok: false, error: "No room selected" };
+          const res = await fetch("/api/dashboard/settings/rooms", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: deleteRoomTarget.id,
+              confirmPhrase,
+              reason,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) return { ok: false, error: data.error };
+          router.refresh();
+          return { ok: true };
+        }}
+      />
     </div>
   );
 }

@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import {
   createMenuItemSchema,
+  deleteLockSchema,
   toggleMenuItemSchema,
 } from "@/lib/validations/settings";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { writeAuditLog } from "@/services/audit";
 import type { Database } from "@/types/database";
 
 export async function POST(request: Request) {
@@ -74,19 +76,28 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const d = parsed.data;
   const updates: Database["public"]["Tables"]["food_menu"]["Update"] = {};
-  if (typeof parsed.data.isAvailable === "boolean") {
-    updates.is_available = parsed.data.isAvailable;
+  if (typeof d.isAvailable === "boolean") updates.is_available = d.isAvailable;
+  if (typeof d.showOnBookingSite === "boolean") {
+    updates.show_on_booking_site = d.showOnBookingSite;
   }
-  if (typeof parsed.data.showOnBookingSite === "boolean") {
-    updates.show_on_booking_site = parsed.data.showOnBookingSite;
+  if (d.nameEn !== undefined) updates.name_en = d.nameEn;
+  if (d.pricePaise !== undefined) updates.price_paise = d.pricePaise;
+  if (d.purchasePricePaise !== undefined) {
+    updates.purchase_price_paise = d.purchasePricePaise;
   }
+  if (d.currentStock !== undefined) updates.current_stock = d.currentStock;
+  if (d.lowStockLimit !== undefined) updates.low_stock_limit = d.lowStockLimit;
+  if (d.supplierName !== undefined) updates.supplier_name = d.supplierName;
+  if (d.barcode !== undefined) updates.barcode = d.barcode;
+  if (d.searchKeywords !== undefined) updates.search_keywords = d.searchKeywords;
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("food_menu")
     .update(updates)
-    .eq("id", parsed.data.menuItemId)
+    .eq("id", d.menuItemId)
     .select("*")
     .single();
 
@@ -95,4 +106,68 @@ export async function PATCH(request: Request) {
   }
 
   return NextResponse.json({ menuItem: data });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await authorizeApiRole(["owner"]);
+  if (!auth.ok) return auth.response;
+
+  const rawBody = await request.json().catch(() => null);
+  const parsed = deleteLockSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Delete confirmation and reason (5+ chars) required" },
+      { status: 400 }
+    );
+  }
+
+  const { id, confirmPhrase, reason } = parsed.data;
+  const serviceClient = createServiceClient();
+  const { data: item } = await serviceClient
+    .from("food_menu")
+    .select("id, homestay_id, name_en, item_type")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!item) {
+    return NextResponse.json({ error: "Menu item not found" }, { status: 404 });
+  }
+
+  const phraseOk =
+    confirmPhrase.toUpperCase() === "DELETE" ||
+    confirmPhrase.toLowerCase() === item.name_en.toLowerCase();
+  if (!phraseOk) {
+    return NextResponse.json(
+      { error: "Confirmation phrase mismatch" },
+      { status: 400 }
+    );
+  }
+
+  const { error } = await serviceClient
+    .from("food_menu")
+    .update({
+      is_available: false,
+      show_on_booking_site: false,
+      is_archived: true,
+      deleted_at: new Date().toISOString(),
+      deleted_by: auth.userId,
+    })
+    .eq("id", id);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  await writeAuditLog({
+    homestayId: item.homestay_id,
+    actorId: auth.userId,
+    actorRole: auth.role,
+    action: "ARCHIVE_MENU_ITEM",
+    entityType: "food_menu",
+    entityId: item.id,
+    reason,
+    metadata: { name: item.name_en, itemType: item.item_type },
+  });
+
+  return NextResponse.json({ archived: true, id: item.id });
 }

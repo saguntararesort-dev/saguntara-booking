@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { calculateTieredRefund } from "@/services/folio";
 import { createRazorpayRefund } from "@/services/razorpay";
+import { writeAuditLog } from "@/services/audit";
 
 const cancelSchema = z.object({
   bookingId: z.string().uuid(),
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     serviceClient
       .from("bookings")
       .select(
-        "id, guest_id, status, check_in_date, is_peak_season, advance_paid_paise, razorpay_payment_id"
+        "id, homestay_id, booking_code, guest_id, status, check_in_date, is_peak_season, advance_paid_paise, razorpay_payment_id"
       )
       .eq("id", parsed.data.bookingId)
       .maybeSingle(),
@@ -73,6 +74,15 @@ export async function POST(request: Request) {
     });
     refundId = rzpRefund.id;
     refundStatus = "PENDING";
+
+    await serviceClient.from("refunds").insert({
+      booking_id: booking.id,
+      razorpay_refund_id: refundId,
+      amount_paise: refundCalc.refundAmountPaise,
+      status: "PENDING",
+      reason: refundCalc.reason,
+      initiated_by: user.id,
+    });
   }
 
   await serviceClient
@@ -84,6 +94,26 @@ export async function POST(request: Request) {
       razorpay_refund_id: refundId,
     })
     .eq("id", booking.id);
+
+  await serviceClient
+    .from("booking_rooms")
+    .update({ status: "CANCELLED" })
+    .eq("booking_id", booking.id);
+
+  await writeAuditLog({
+    homestayId: booking.homestay_id,
+    actorId: user.id,
+    actorRole: profile?.role ?? "guest",
+    action: "CANCEL_BOOKING",
+    entityType: "booking",
+    entityId: booking.id,
+    reason: refundCalc.reason,
+    metadata: {
+      bookingCode: booking.booking_code,
+      tier: refundCalc.tier,
+      refundAmountPaise: refundCalc.refundAmountPaise,
+    },
+  });
 
   return NextResponse.json({
     cancelled: true,

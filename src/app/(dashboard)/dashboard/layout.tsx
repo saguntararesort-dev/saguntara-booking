@@ -35,13 +35,14 @@ export default async function DashboardLayout({
   );
 
   const navItems = [
-    { href: "/dashboard", label: "Operations & Walk-Ins" },
-    { href: "/dashboard/police-register", label: "Police Register (KYC)" },
+    { href: "/dashboard", label: "Operations & Calendar" },
+    { href: "/dashboard/stock-waste", label: "Stock & Waste" },
+    { href: "/dashboard/police-register", label: "Police Register" },
     ...(isOwner
       ? [
-          { href: "/dashboard/expenses", label: "Expenses Ledger" },
-          { href: "/dashboard/profit", label: "Profit & Charts" },
-          { href: "/dashboard/settings", label: "Inventory & Settings" },
+          { href: "/dashboard/expenses", label: "Expenses & Vendors" },
+          { href: "/dashboard/profit", label: "Profit & Analytics" },
+          { href: "/dashboard/settings", label: "Settings & Master" },
         ]
       : []),
   ];

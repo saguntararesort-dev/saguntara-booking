@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
 import type { FoodCategory } from "@/types/database";
+import DeleteLockModal from "./DeleteLockModal";
 
 export interface InventoryMenuItem {
   id: string;
@@ -69,6 +70,30 @@ export default function InventoryManager({
   const [wastedQty, setWastedQty] = useState("0");
   const [homeUseQty, setHomeUseQty] = useState("0");
   const [wasteMsg, setWasteMsg] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPriceRupees, setEditPriceRupees] = useState("");
+  const [editStock, setEditStock] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<InventoryMenuItem | null>(
+    null
+  );
+
+  async function saveEditItem(id: string) {
+    const res = await fetch("/api/dashboard/settings/menu", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        menuItemId: id,
+        nameEn: editName.trim(),
+        pricePaise: Math.round(Number(editPriceRupees || 0) * 100),
+        currentStock: Math.max(0, Number(editStock || 0)),
+      }),
+    });
+    if (res.ok) {
+      setEditingId(null);
+      router.refresh();
+    }
+  }
 
   async function handleCreateWholesaler() {
     if (!newWholesalerName.trim() || !homestayId) return;
@@ -477,7 +502,53 @@ export default function InventoryManager({
                   </span>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {editingId === m.id ? (
+                  <>
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="w-36 rounded border border-stone-300 px-2 py-1 text-xs"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={editPriceRupees}
+                      onChange={(e) => setEditPriceRupees(e.target.value)}
+                      className="w-20 rounded border border-stone-300 px-2 py-1 text-xs"
+                    />
+                    {m.item_type === "RETAIL" && (
+                      <input
+                        type="number"
+                        min={0}
+                        value={editStock}
+                        onChange={(e) => setEditStock(e.target.value)}
+                        className="w-16 rounded border border-stone-300 px-2 py-1 text-xs"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void saveEditItem(m.id)}
+                      className="rounded bg-amber-800 px-2.5 py-1 text-xs font-semibold text-white"
+                    >
+                      Save
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(m.id);
+                      setEditName(m.name_en);
+                      setEditPriceRupees(String(m.price_paise / 100));
+                      setEditStock(String(m.current_stock));
+                    }}
+                    className="rounded border border-stone-300 px-2.5 py-1 text-xs font-semibold text-stone-700"
+                  >
+                    Edit
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -505,6 +576,13 @@ export default function InventoryManager({
                   }`}
                 >
                   {m.is_available ? "Available" : "Paused"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(m)}
+                  className="rounded bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                >
+                  Archive
                 </button>
               </div>
             </div>
@@ -568,6 +646,29 @@ export default function InventoryManager({
           </p>
         )}
       </div>
+
+      <DeleteLockModal
+        open={Boolean(deleteTarget)}
+        entityLabel="Menu / Inventory Item"
+        itemName={deleteTarget?.name_en ?? ""}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async ({ confirmPhrase, reason }) => {
+          if (!deleteTarget) return { ok: false, error: "No item selected" };
+          const res = await fetch("/api/dashboard/settings/menu", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: deleteTarget.id,
+              confirmPhrase,
+              reason,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) return { ok: false, error: data.error };
+          router.refresh();
+          return { ok: true };
+        }}
+      />
     </div>
   );
 }

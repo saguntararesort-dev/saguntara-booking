@@ -18,7 +18,9 @@ export default function WalkInBookingForm({
   rooms: RoomOption[];
 }) {
   const router = useRouter();
-  const [roomId, setRoomId] = useState(rooms[0]?.id ?? "");
+  const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(
+    rooms[0]?.id ? [rooms[0].id] : []
+  );
   const [source, setSource] = useState<"WALK_IN" | "PHONE">("WALK_IN");
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -30,13 +32,26 @@ export default function WalkInBookingForm({
   );
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
+  const [extraMattressQty, setExtraMattressQty] = useState(0);
+  const [driverStayIncluded, setDriverStayIncluded] = useState(false);
+  const [securityDepositRupees, setSecurityDepositRupees] = useState("0");
   const [collectHalfAdvance, setCollectHalfAdvance] = useState(true);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  function toggleRoomSelection(id: string) {
+    setSelectedRoomIds((prev) =>
+      prev.includes(id) ? prev.filter((r) => r !== id) : [...prev, id]
+    );
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (selectedRoomIds.length === 0) {
+      setStatus("Please select at least one room.");
+      return;
+    }
     setLoading(true);
     setStatus(null);
     try {
@@ -44,7 +59,7 @@ export default function WalkInBookingForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          roomId,
+          roomIds: selectedRoomIds,
           source,
           guestName,
           guestPhone,
@@ -52,6 +67,12 @@ export default function WalkInBookingForm({
           checkOutDate,
           adults,
           children,
+          extraMattressQty,
+          driverStayIncluded,
+          securityDepositPaise: Math.max(
+            0,
+            Math.round((Number(securityDepositRupees) || 0) * 100)
+          ),
           collectHalfAdvance,
           notes: notes || undefined,
         }),
@@ -84,23 +105,33 @@ export default function WalkInBookingForm({
         New Walk-In / Phone Booking
       </h2>
 
+      <div className="space-y-1.5">
+        <span className="block text-xs font-medium text-stone-700">
+          Select Room(s) (1 or more rooms under 1 Booking Code)
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {rooms.map((r) => {
+            const checked = selectedRoomIds.includes(r.id);
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => toggleRoomSelection(r.id)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  checked
+                    ? "border-amber-800 bg-amber-800 text-white"
+                    : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                }`}
+              >
+                #{r.room_number} {r.name} ({r.category},{" "}
+                {formatInr(r.base_rate_paise)}/nt)
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs font-medium text-stone-700">
-          Room
-          <select
-            value={roomId}
-            onChange={(e) => setRoomId(e.target.value)}
-            required
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          >
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.room_number} — {r.name} ({r.category},{" "}
-                {formatInr(r.base_rate_paise)}/night)
-              </option>
-            ))}
-          </select>
-        </label>
 
         <label className="text-xs font-medium text-stone-700">
           Booking Source
@@ -162,11 +193,43 @@ export default function WalkInBookingForm({
         </label>
 
         <label className="text-xs font-medium text-stone-700">
+          Extra Mattress Qty (₹500/nt)
+          <input
+            type="number"
+            min={0}
+            max={10}
+            value={extraMattressQty}
+            onChange={(e) => setExtraMattressQty(Number(e.target.value))}
+            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          />
+        </label>
+
+        <label className="text-xs font-medium text-stone-700">
+          Security Deposit (INR)
+          <input
+            type="number"
+            min={0}
+            value={securityDepositRupees}
+            onChange={(e) => setSecurityDepositRupees(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          />
+        </label>
+
+        <label className="flex items-center gap-2 pt-5 text-xs font-medium text-stone-700">
+          <input
+            type="checkbox"
+            checked={driverStayIncluded}
+            onChange={(e) => setDriverStayIncluded(e.target.checked)}
+          />
+          Driver Stay Included
+        </label>
+
+        <label className="text-xs font-medium text-stone-700">
           Adults
           <input
             type="number"
             min={1}
-            max={10}
+            max={30}
             value={adults}
             onChange={(e) => setAdults(Number(e.target.value))}
             className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"

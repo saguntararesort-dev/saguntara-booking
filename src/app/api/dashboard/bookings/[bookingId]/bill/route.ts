@@ -4,9 +4,12 @@ import { authorizeApiRole } from "@/lib/auth/rbac";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
   calculatePosFolioBalance,
+  calculateSplitPaymentGrossUp,
   serializeCleanInvoice,
 } from "@/services/pos";
+import { calculateRoomPricing } from "@/services/pricing";
 import { createRazorpayAdvanceOrder } from "@/services/razorpay";
+import { writeAuditLog } from "@/services/audit";
 
 const billItemSchema = z.object({
   menuItemId: z.string().uuid().nullable().optional(),
@@ -24,7 +27,20 @@ const saveDraftSchema = z.object({
 
 const finalizeActionSchema = saveDraftSchema.extend({
   action: z.enum(["FINALIZE_CASH", "CREATE_RAZORPAY_ORDER"]),
+  cashPartPaise: z.number().int().min(0).max(10000000).default(0),
 });
+
+const patchBillActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("EXTEND_STAY"),
+    checkInDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    checkOutDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  }),
+  z.object({
+    action: z.literal("UNLOCK_BILL"),
+    reason: z.string().trim().min(5).max(300),
+  }),
+]);
 
 async function syncBookingDraftItems(
   serviceClient: ReturnType<typeof createServiceClient>,
@@ -376,6 +392,7 @@ export async function POST(
           booking.advance_paid_paise + calc.baseBalanceDuePaise,
         final_balance_paise: 0,
         bill_status: "FINALIZED",
+        is_locked: true,
         status: "CHECKED_OUT",
         bill_updated_at: new Date().toISOString(),
       })
@@ -418,7 +435,39 @@ export async function POST(
   }
 
   const { booking, calc } = synced;
-  if (calc.baseBalanceDuePaise <= 0) {
+  const cashPartPaise = parsed.data.cashPartPaise ?? 0;
+  const split = calculateSplitPaymentGrossUp({
+    baseBalanceDuePaise: calc.baseBalanceDuePaise,
+    cashPartPaise,
+  });
+
+  if (split.cashPartPaise > 0) {
+    await serviceClient.from("payments").insert({
+      booking_id: booking.id,
+      payment_type: "BALANCE",
+      mode: "CASH",
+      base_amount_paise: split.cashPartPaise,
+      convenience_fee_paise: 0,
+      gross_amount_paise: split.cashPartPaise,
+      notes: "POS Split Payment (Cash Part)",
+      recorded_by: auth.userId,
+    });
+
+    const newAdvancePaid = booking.advance_paid_paise + split.cashPartPaise;
+    const newFinalBalance = Math.max(
+      0,
+      calc.baseBalanceDuePaise - split.cashPartPaise
+    );
+    await serviceClient
+      .from("bookings")
+      .update({
+        advance_paid_paise: newAdvancePaid,
+        final_balance_paise: newFinalBalance,
+      })
+      .eq("id", booking.id);
+  }
+
+  if (split.remainingOnlineBasePaise <= 0) {
     return NextResponse.json(
       { error: "Balance due is zero; no online payment needed" },
       { status: 400 }
@@ -426,14 +475,14 @@ export async function POST(
   }
 
   const order = await createRazorpayAdvanceOrder({
-    amountPaise: calc.onlineGrossUp.grossAmountPaise,
+    amountPaise: split.onlineGrossUp.grossAmountPaise,
     receipt: `${booking.booking_code}-BAL`,
     notes: {
       bookingId: booking.id,
       bookingCode: booking.booking_code,
       paymentType: "BALANCE",
-      baseAmountPaise: String(calc.onlineGrossUp.baseAmountPaise),
-      convenienceFeePaise: String(calc.onlineGrossUp.convenienceFeePaise),
+      baseAmountPaise: String(split.onlineGrossUp.baseAmountPaise),
+      convenienceFeePaise: String(split.onlineGrossUp.convenienceFeePaise),
     },
   });
 
@@ -445,8 +494,170 @@ export async function POST(
   return NextResponse.json({
     orderId: order.id,
     razorpayKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ?? "",
-    baseAmountPaise: calc.onlineGrossUp.baseAmountPaise,
-    convenienceFeePaise: calc.onlineGrossUp.convenienceFeePaise,
-    grossAmountPaise: calc.onlineGrossUp.grossAmountPaise,
+    cashPartPaise: split.cashPartPaise,
+    baseAmountPaise: split.onlineGrossUp.baseAmountPaise,
+    convenienceFeePaise: split.onlineGrossUp.convenienceFeePaise,
+    grossAmountPaise: split.onlineGrossUp.grossAmountPaise,
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ bookingId: string }> }
+) {
+  const auth = await authorizeApiRole(["owner", "manager"]);
+  if (!auth.ok) return auth.response;
+
+  const { bookingId } = await context.params;
+  if (!z.string().uuid().safeParse(bookingId).success) {
+    return NextResponse.json({ error: "Invalid booking ID" }, { status: 400 });
+  }
+
+  const rawBody = await request.json().catch(() => null);
+  const parsed = patchBillActionSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid bill patch payload" },
+      { status: 400 }
+    );
+  }
+
+  const serviceClient = createServiceClient();
+  const { data: booking } = await serviceClient
+    .from("bookings")
+    .select(
+      "id, homestay_id, room_id, booking_code, check_in_date, check_out_date, adults, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, bill_status"
+    )
+    .eq("id", bookingId)
+    .maybeSingle();
+
+  if (!booking) {
+    return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  if (parsed.data.action === "UNLOCK_BILL") {
+    if (auth.role !== "owner") {
+      return NextResponse.json(
+        { error: "Only the Owner can unlock a finalized bill" },
+        { status: 403 }
+      );
+    }
+
+    await serviceClient
+      .from("bookings")
+      .update({ bill_status: "DRAFT", is_locked: false })
+      .eq("id", bookingId);
+
+    await writeAuditLog({
+      homestayId: booking.homestay_id,
+      actorId: auth.userId,
+      actorRole: auth.role,
+      action: "UNLOCK_FINALIZED_BILL",
+      entityType: "booking",
+      entityId: booking.id,
+      reason: parsed.data.reason,
+      metadata: { bookingCode: booking.booking_code },
+    });
+
+    return NextResponse.json({ unlocked: true, billStatus: "DRAFT" });
+  }
+
+  // EXTEND_STAY
+  const { checkInDate, checkOutDate } = parsed.data;
+  if (checkOutDate <= checkInDate) {
+    return NextResponse.json(
+      { error: "Check-out date must be after check-in date" },
+      { status: 400 }
+    );
+  }
+
+  const { data: room } = await serviceClient
+    .from("rooms")
+    .select(
+      "id, base_rate_paise, weekend_rate_paise, extra_adult_rate_paise, discount_enabled, discount_percent"
+    )
+    .eq("id", booking.room_id)
+    .maybeSingle();
+
+  if (!room) {
+    return NextResponse.json({ error: "Room not found" }, { status: 404 });
+  }
+
+  const { data: conflicts } = await serviceClient
+    .from("bookings")
+    .select("id")
+    .eq("room_id", booking.room_id)
+    .neq("id", booking.id)
+    .lt("check_in_date", checkOutDate)
+    .gt("check_out_date", checkInDate)
+    .in("status", ["CONFIRMED", "CHECKED_IN"]);
+
+  if (conflicts && conflicts.length > 0) {
+    return NextResponse.json(
+      { error: "Selected dates conflict with another confirmed stay" },
+      { status: 409 }
+    );
+  }
+
+  const { data: seasonalRates } = await serviceClient
+    .from("seasonal_pricing")
+    .select("start_date, end_date, nightly_rate_paise")
+    .eq("room_id", booking.room_id)
+    .lte("start_date", checkOutDate)
+    .gte("end_date", checkInDate);
+
+  const pricing = calculateRoomPricing({
+    baseRatePaise: room.base_rate_paise,
+    weekendRatePaise: room.weekend_rate_paise,
+    extraAdultRatePaise: room.extra_adult_rate_paise,
+    adults: booking.adults,
+    checkInDate,
+    checkOutDate,
+    seasonalRates: seasonalRates ?? [],
+    discountEnabled: room.discount_enabled,
+    discountPercent: room.discount_percent,
+  });
+
+  const newBalance = Math.max(
+    0,
+    pricing.roomTotalPaise +
+      booking.food_total_paise +
+      (booking.extra_charges_paise ?? 0) -
+      booking.discount_paise -
+      booking.advance_paid_paise
+  );
+
+  await serviceClient
+    .from("bookings")
+    .update({
+      check_in_date: checkInDate,
+      check_out_date: checkOutDate,
+      room_total_paise: pricing.roomTotalPaise,
+      final_balance_paise: newBalance,
+      bill_updated_at: new Date().toISOString(),
+    })
+    .eq("id", booking.id);
+
+  await writeAuditLog({
+    homestayId: booking.homestay_id,
+    actorId: auth.userId,
+    actorRole: auth.role,
+    action: "EXTEND_STAY_DATES",
+    entityType: "booking",
+    entityId: booking.id,
+    reason: `Stay dates updated to ${checkInDate} -> ${checkOutDate}`,
+    metadata: {
+      oldCheckIn: booking.check_in_date,
+      oldCheckOut: booking.check_out_date,
+      newRoomTotalPaise: pricing.roomTotalPaise,
+    },
+  });
+
+  return NextResponse.json({
+    updated: true,
+    checkInDate,
+    checkOutDate,
+    roomTotalPaise: pricing.roomTotalPaise,
+    finalBalancePaise: newBalance,
   });
 }

@@ -32,6 +32,7 @@ export async function GET(request: Request) {
       .from("rooms")
       .select("*")
       .eq("is_active", true)
+      .eq("is_archived", false)
       .gte("max_adults", adults)
       .gte("max_children", children);
 
@@ -52,14 +53,24 @@ export async function GET(request: Request) {
     }
 
     const nowIso = new Date().toISOString();
-    const { data: conflicts } = await serviceClient
-      .from("bookings")
-      .select("room_id, status, lock_expires_at")
-      .lt("check_in_date", checkOutDate)
-      .gt("check_out_date", checkInDate)
-      .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"]);
+    const [{ data: conflicts }, { data: otaConflicts }] = await Promise.all([
+      serviceClient
+        .from("bookings")
+        .select("room_id, status, lock_expires_at")
+        .lt("check_in_date", checkOutDate)
+        .gt("check_out_date", checkInDate)
+        .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"]),
+      serviceClient
+        .from("external_calendar_blocks")
+        .select("room_id")
+        .lt("start_date", checkOutDate)
+        .gt("end_date", checkInDate),
+    ]);
 
     const blockedRoomIds = new Set<string>();
+    for (const o of otaConflicts ?? []) {
+      blockedRoomIds.add(o.room_id);
+    }
     for (const b of conflicts ?? []) {
       if (b.status === "CONFIRMED" || b.status === "CHECKED_IN") {
         blockedRoomIds.add(b.room_id);

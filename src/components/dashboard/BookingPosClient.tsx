@@ -7,6 +7,7 @@ import { formatDateDDMMYYYY } from "@/lib/date";
 import { formatInr } from "@/services/pricing";
 import {
   calculatePosFolioBalance,
+  calculateSplitPaymentGrossUp,
   rankTop24MenuItems,
   serializeCleanInvoice,
   type CleanCustomerInvoice,
@@ -32,6 +33,9 @@ interface Props {
   initialBooking: OfflineBookingRecord | null;
   initialItems: DraftBillItem[];
   initialMenu: OfflineMenuRecord[];
+  gstEnabled?: boolean;
+  gstin?: string | null;
+  isOwner?: boolean;
 }
 
 export default function BookingPosClient({
@@ -39,6 +43,9 @@ export default function BookingPosClient({
   initialBooking,
   initialItems,
   initialMenu,
+  gstEnabled = false,
+  gstin = null,
+  isOwner = false,
 }: Props) {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -62,6 +69,15 @@ export default function BookingPosClient({
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<CleanCustomerInvoice | null>(null);
+  const [printMode, setPrintMode] = useState<"A4" | "THERMAL_80MM">("A4");
+  const [cashPartRupees, setCashPartRupees] = useState("0");
+  const [showStayEditor, setShowStayEditor] = useState(false);
+  const [editCheckIn, setEditCheckIn] = useState(
+    initialBooking?.check_in_date ?? ""
+  );
+  const [editCheckOut, setEditCheckOut] = useState(
+    initialBooking?.check_out_date ?? ""
+  );
 
   // Track online/offline & hydrate from IndexedDB if offline or draft is newer
   useEffect(() => {
@@ -132,8 +148,22 @@ export default function BookingPosClient({
         extraChargesPaise,
         discountPaise,
         advancePaidPaise: booking?.advance_paid_paise ?? 0,
+        gstEnabled,
       }),
-    [booking, items, extraChargesPaise, discountPaise]
+    [booking, items, extraChargesPaise, discountPaise, gstEnabled]
+  );
+
+  const cashPartPaise = Math.max(
+    0,
+    Math.round((Number(cashPartRupees) || 0) * 100)
+  );
+  const splitPreview = useMemo(
+    () =>
+      calculateSplitPaymentGrossUp({
+        baseBalanceDuePaise: folio.baseBalanceDuePaise,
+        cashPartPaise,
+      }),
+    [folio.baseBalanceDuePaise, cashPartPaise]
   );
 
   const top24Menu = useMemo(() => rankTop24MenuItems(menu), [menu]);
@@ -281,6 +311,8 @@ export default function BookingPosClient({
     bookingId,
     discountPaise,
     extraChargesPaise,
+    gstEnabled,
+    gstin,
     items,
     persistDraftLocally,
     router,
@@ -299,6 +331,8 @@ export default function BookingPosClient({
       checkInDate: booking.check_in_date,
       checkOutDate: booking.check_out_date,
       billStatus: "FINALIZED",
+      gstEnabled,
+      gstin,
       roomTotalPaise: booking.room_total_paise,
       extraChargesPaise,
       discountPaise,
@@ -352,10 +386,74 @@ export default function BookingPosClient({
     bookingId,
     discountPaise,
     extraChargesPaise,
+    gstEnabled,
+    gstin,
     items,
     persistDraftLocally,
     router,
   ]);
+
+  const handleExtendStay = useCallback(async () => {
+    if (!booking || !editCheckIn || !editCheckOut) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "EXTEND_STAY",
+          checkInDate: editCheckIn,
+          checkOutDate: editCheckOut,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMsg(data.error ?? "Failed to update stay dates");
+      } else {
+        setBooking({
+          ...booking,
+          check_in_date: data.checkInDate,
+          check_out_date: data.checkOutDate,
+          room_total_paise: data.roomTotalPaise,
+          final_balance_paise: data.finalBalancePaise,
+        });
+        setShowStayEditor(false);
+        setStatusMsg("Stay dates & room charges updated!");
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [booking, bookingId, editCheckIn, editCheckOut, router]);
+
+  const handleUnlockBill = useCallback(async () => {
+    const reason = window.prompt(
+      "Owner Unlock: Enter mandatory reason (min 5 chars) to unlock this finalized bill:"
+    );
+    if (!reason || reason.trim().length < 5) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UNLOCK_BILL",
+          reason: reason.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMsg(data.error ?? "Failed to unlock bill");
+      } else {
+        setBillStatus("DRAFT");
+        setStatusMsg("Bill unlocked for editing (logged to Audit Trail).");
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [bookingId, router]);
 
   const handleRazorpayCheckout = useCallback(async () => {
     if (!booking || !online) return;
@@ -370,6 +468,7 @@ export default function BookingPosClient({
           items,
           extraChargesPaise,
           discountPaise,
+          cashPartPaise,
         }),
       });
       const data = await res.json();
@@ -405,6 +504,7 @@ export default function BookingPosClient({
   }, [
     booking,
     bookingId,
+    cashPartPaise,
     discountPaise,
     extraChargesPaise,
     items,
@@ -588,29 +688,77 @@ export default function BookingPosClient({
         {/* Right Panel: Guest Folio & Settlement */}
         <aside className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm lg:col-span-5">
           {/* Booking Header */}
-          <div className="flex items-start justify-between gap-2 border-b border-stone-200 pb-3">
-            <div>
-              <span className="font-mono text-xs font-semibold text-amber-800">
-                {booking.booking_code}
-              </span>
-              <h1 className="text-lg font-bold text-stone-900">
-                {booking.guest_name}
-              </h1>
-              <p className="text-xs text-stone-500">
-                Room {booking.room_number} ({booking.room_name}) &middot;{" "}
-                {formatDateDDMMYYYY(booking.check_in_date)} &rarr;{" "}
-                {formatDateDDMMYYYY(booking.check_out_date)}
-              </p>
+          <div className="space-y-2 border-b border-stone-200 pb-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="font-mono text-xs font-semibold text-amber-800">
+                  {booking.booking_code}
+                </span>
+                <h1 className="text-lg font-bold text-stone-900">
+                  {booking.guest_name}
+                </h1>
+                <p className="text-xs text-stone-500">
+                  Room {booking.room_number} ({booking.room_name}) &middot;{" "}
+                  {formatDateDDMMYYYY(booking.check_in_date)} &rarr;{" "}
+                  {formatDateDDMMYYYY(booking.check_out_date)}
+                </p>
+              </div>
+              <div className="flex flex-col items-end gap-1">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    billStatus === "FINALIZED"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {billStatus}
+                </span>
+                {billStatus === "DRAFT" ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowStayEditor((v) => !v)}
+                    className="text-[11px] font-semibold text-amber-800 hover:underline"
+                  >
+                    Edit Stay Dates
+                  </button>
+                ) : (
+                  isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => void handleUnlockBill()}
+                      className="text-[11px] font-semibold text-red-700 hover:underline"
+                    >
+                      Owner Unlock Bill
+                    </button>
+                  )
+                )}
+              </div>
             </div>
-            <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                billStatus === "FINALIZED"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-amber-100 text-amber-900"
-              }`}
-            >
-              {billStatus}
-            </span>
+
+            {showStayEditor && (
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-stone-50 p-2.5 text-xs">
+                <input
+                  type="date"
+                  value={editCheckIn}
+                  onChange={(e) => setEditCheckIn(e.target.value)}
+                  className="rounded border border-stone-300 px-2 py-1"
+                />
+                <input
+                  type="date"
+                  value={editCheckOut}
+                  onChange={(e) => setEditCheckOut(e.target.value)}
+                  className="rounded border border-stone-300 px-2 py-1"
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleExtendStay()}
+                  className="col-span-2 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Recalculate Room &amp; Save Dates
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Room Charges + Extra + Discount */}
@@ -738,18 +886,31 @@ export default function BookingPosClient({
             </div>
           </div>
 
-          {/* Online 2.36% Gross-up Breakdown */}
+          {/* Online 2.36% Gross-up & Split Payment Breakdown */}
           {folio.baseBalanceDuePaise > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">
+                  Split Payment — Cash Part (INR):
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  value={cashPartRupees}
+                  onChange={(e) => setCashPartRupees(e.target.value)}
+                  className="w-24 rounded border border-amber-300 bg-white px-2 py-1 text-right font-mono text-xs"
+                />
+              </div>
               <div className="flex justify-between">
-                <span>Online Razorpay (+2.36% Convenience Fee)</span>
+                <span>Remaining Online (+2.36% Convenience Fee)</span>
                 <span className="font-mono font-bold">
-                  {formatInr(folio.onlineGrossUp.grossAmountPaise)}
+                  {formatInr(splitPreview.onlineGrossUp.grossAmountPaise)}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] opacity-80">
-                Base {formatInr(folio.onlineGrossUp.baseAmountPaise)} + Fee{" "}
-                {formatInr(folio.onlineGrossUp.convenienceFeePaise)}
+              <p className="text-[11px] opacity-80">
+                Cash {formatInr(splitPreview.cashPartPaise)} + Online Base{" "}
+                {formatInr(splitPreview.onlineGrossUp.baseAmountPaise)} + Fee{" "}
+                {formatInr(splitPreview.onlineGrossUp.convenienceFeePaise)}
               </p>
             </div>
           )}
@@ -789,17 +950,50 @@ export default function BookingPosClient({
               className="w-full rounded-xl bg-amber-800 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {online
-                ? `Online / Razorpay Checkout (${formatInr(folio.onlineGrossUp.grossAmountPaise)}) [F7]`
+                ? `Online / Razorpay Checkout (${formatInr(splitPreview.onlineGrossUp.grossAmountPaise)}) [F7]`
                 : "Online / Razorpay Checkout (Requires internet connection)"}
             </button>
           </div>
         </aside>
       </div>
 
-      {/* Printable Clean Customer Invoice Modal */}
+      {/* Printable Clean Customer Invoice Modal (A4 or 80mm Thermal) */}
       {invoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 print:static print:bg-white print:p-0">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 text-stone-900 shadow-2xl print:shadow-none">
+          <div
+            className={`w-full rounded-2xl bg-white p-6 text-stone-900 shadow-2xl print:shadow-none ${
+              printMode === "THERMAL_80MM" ? "max-w-[320px] p-3" : "max-w-lg"
+            }`}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2 print:hidden">
+              <span className="text-[11px] font-bold uppercase text-stone-500">
+                Print Format:
+              </span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPrintMode("A4")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                    printMode === "A4"
+                      ? "bg-amber-800 text-white"
+                      : "bg-stone-100 text-stone-700"
+                  }`}
+                >
+                  A4 Invoice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintMode("THERMAL_80MM")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                    printMode === "THERMAL_80MM"
+                      ? "bg-amber-800 text-white"
+                      : "bg-stone-100 text-stone-700"
+                  }`}
+                >
+                  80mm Thermal
+                </button>
+              </div>
+            </div>
             <div className="flex items-start justify-between border-b border-stone-200 pb-3">
               <div>
                 <h2 className="font-headline text-xl font-bold">
@@ -867,6 +1061,28 @@ export default function BookingPosClient({
             </table>
 
             <div className="mt-4 space-y-1 border-t border-stone-200 pt-3 text-xs">
+              {invoice.gstEnabled && (
+                <>
+                  {invoice.gstin && (
+                    <div className="flex justify-between text-[11px] text-stone-500">
+                      <span>GSTIN</span>
+                      <span className="font-mono">{invoice.gstin}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span>CGST (6%)</span>
+                    <span className="font-mono">
+                      {formatInr(invoice.cgstPaise)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>SGST (6%)</span>
+                    <span className="font-mono">
+                      {formatInr(invoice.sgstPaise)}
+                    </span>
+                  </div>
+                </>
+              )}
               {invoice.discountPaise > 0 && (
                 <div className="flex justify-between">
                   <span>Discount</span>
