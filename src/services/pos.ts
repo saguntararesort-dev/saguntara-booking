@@ -7,6 +7,29 @@ export interface PosFolioItemInput {
   unitPricePaise: number;
   weightKg?: number | null;
   isCookingService?: boolean;
+  orderDate?: string;
+}
+
+export type InvoiceTemplateId =
+  | "COASTAL_CLASSIC"
+  | "MINIMAL_MODERN"
+  | "WARM_KONKAN";
+
+export interface RoomChargeLine {
+  roomNumber: string;
+  roomName: string;
+  selectedMode?: "AC" | "NON_AC";
+  nights: number;
+  nightlyRatePaise: number;
+  totalPaise: number;
+}
+
+export interface DayWiseOrderGroup {
+  dateIso: string;
+  dayNumber: number;
+  dayLabel: string;
+  items: CleanInvoiceItem[];
+  dailySubtotalPaise: number;
 }
 
 export interface PosFolioCalculation {
@@ -96,9 +119,13 @@ export interface CleanInvoiceItem {
   quantity: number;
   unitPricePaise: number;
   lineTotalPaise: number;
+  orderDate?: string;
 }
 
 export interface CleanCustomerInvoice {
+  invoiceNumber?: string;
+  templateId?: InvoiceTemplateId;
+  editedAt?: string;
   bookingCode: string;
   guestName: string;
   roomLabel: string;
@@ -116,6 +143,48 @@ export interface CleanCustomerInvoice {
   foodTotalPaise: number;
   baseBalanceDuePaise: number;
   items: CleanInvoiceItem[];
+  dayGroups?: DayWiseOrderGroup[];
+  roomLines?: RoomChargeLine[];
+}
+
+export function groupItemsByDay(
+  items: CleanInvoiceItem[],
+  checkInDate: string
+): DayWiseOrderGroup[] {
+  const byDate = new Map<string, CleanInvoiceItem[]>();
+  const fallbackDate = checkInDate.slice(0, 10);
+
+  for (const item of items) {
+    const d = (item.orderDate ?? fallbackDate).slice(0, 10);
+    const list = byDate.get(d) ?? [];
+    list.push(item);
+    byDate.set(d, list);
+  }
+
+  const sortedDates = Array.from(byDate.keys()).sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const checkInMs = new Date(`${fallbackDate}T00:00:00Z`).getTime();
+
+  return sortedDates.map((dateIso, idx) => {
+    const groupItems = byDate.get(dateIso) ?? [];
+    const dailySubtotalPaise = groupItems.reduce(
+      (sum, it) => sum + it.lineTotalPaise,
+      0
+    );
+    const currentMs = new Date(`${dateIso}T00:00:00Z`).getTime();
+    const diffDays = Number.isFinite(currentMs - checkInMs)
+      ? Math.round((currentMs - checkInMs) / 86400000) + 1
+      : idx + 1;
+    const dayNumber = Math.max(1, diffDays);
+    return {
+      dateIso,
+      dayNumber,
+      dayLabel: `Day ${dayNumber}`,
+      items: groupItems,
+      dailySubtotalPaise,
+    };
+  });
 }
 
 /**
@@ -123,6 +192,9 @@ export interface CleanCustomerInvoice {
  * Never exposes internal fields like purchase_price_paise, current_stock, or supplier_name.
  */
 export function serializeCleanInvoice(params: {
+  invoiceNumber?: string;
+  templateId?: InvoiceTemplateId;
+  editedAt?: string;
   bookingCode: string;
   guestName: string;
   roomLabel: string;
@@ -135,6 +207,7 @@ export function serializeCleanInvoice(params: {
   extraChargesPaise: number;
   discountPaise: number;
   advancePaidPaise: number;
+  roomLines?: RoomChargeLine[];
   items: Array<
     PosFolioItemInput & {
       purchase_price_paise?: number;
@@ -143,7 +216,7 @@ export function serializeCleanInvoice(params: {
     }
   >;
 }): CleanCustomerInvoice {
-  const cleanItems: CleanInvoiceItem[] = params.items.map((item) => {
+  const cleanItemsWithDate = params.items.map((item) => {
     const lineTotalPaise =
       item.isCookingService && item.weightKg && item.weightKg > 0
         ? Math.round(item.weightKg * Math.max(0, item.unitPricePaise))
@@ -156,8 +229,18 @@ export function serializeCleanInvoice(params: {
       quantity: item.quantity,
       unitPricePaise: item.unitPricePaise,
       lineTotalPaise,
+      orderDate: item.orderDate ?? params.checkInDate,
     };
   });
+
+  const cleanItems: CleanInvoiceItem[] = cleanItemsWithDate.map(
+    ({ name, quantity, unitPricePaise, lineTotalPaise }) => ({
+      name,
+      quantity,
+      unitPricePaise,
+      lineTotalPaise,
+    })
+  );
 
   const calc = calculatePosFolioBalance({
     roomTotalPaise: params.roomTotalPaise,
@@ -168,7 +251,12 @@ export function serializeCleanInvoice(params: {
     gstEnabled: params.gstEnabled,
   });
 
+  const dayGroups = groupItemsByDay(cleanItemsWithDate, params.checkInDate);
+
   return {
+    invoiceNumber: params.invoiceNumber,
+    templateId: params.templateId ?? "COASTAL_CLASSIC",
+    editedAt: params.editedAt,
     bookingCode: params.bookingCode,
     guestName: params.guestName,
     roomLabel: params.roomLabel,
@@ -186,6 +274,8 @@ export function serializeCleanInvoice(params: {
     foodTotalPaise: calc.foodTotalPaise,
     baseBalanceDuePaise: calc.baseBalanceDuePaise,
     items: cleanItems,
+    dayGroups,
+    roomLines: params.roomLines,
   };
 }
 

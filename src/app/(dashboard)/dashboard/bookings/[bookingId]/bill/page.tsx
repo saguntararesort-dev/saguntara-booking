@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { canAccessOwnerFinance, getCurrentUserWithRole } from "@/lib/auth/rbac";
 import BookingPosClient from "@/components/dashboard/BookingPosClient";
+import type { RoomChargeLine, InvoiceTemplateId } from "@/services/pos";
 import type {
   DraftBillItem,
   OfflineBookingRecord,
@@ -25,6 +26,8 @@ export default async function BookingBillPage({
     { data: orders },
     { data: menu },
     { data: allOrders },
+    { data: bookingRooms },
+    { data: invoiceRow },
   ] = await Promise.all([
     supabase
       .from("homestays")
@@ -40,8 +43,9 @@ export default async function BookingBillPage({
       .maybeSingle(),
     supabase
       .from("food_orders")
-      .select("menu_item_id, item_name_snapshot, quantity, unit_price_paise")
+      .select("menu_item_id, item_name_snapshot, quantity, unit_price_paise, weight_kg, is_cooking_service, order_date")
       .eq("booking_id", bookingId)
+      .order("order_date", { ascending: true })
       .order("created_at", { ascending: true }),
     supabase
       .from("food_menu")
@@ -54,6 +58,15 @@ export default async function BookingBillPage({
       .from("food_orders")
       .select("menu_item_id, quantity")
       .not("menu_item_id", "is", null),
+    supabase
+      .from("booking_rooms")
+      .select("room_id, check_in_date, check_out_date, nightly_rate_paise, selected_mode, rooms(room_number, name)")
+      .eq("booking_id", bookingId),
+    supabase
+      .from("invoices")
+      .select("invoice_number, template_id, edited_at")
+      .eq("booking_id", bookingId)
+      .maybeSingle(),
   ]);
 
   const salesCounts: Record<string, number> = {};
@@ -94,7 +107,30 @@ export default async function BookingBillPage({
     itemName: o.item_name_snapshot,
     quantity: o.quantity,
     unitPricePaise: o.unit_price_paise,
+    weightKg: o.weight_kg,
+    isCookingService: o.is_cooking_service,
+    orderDate: o.order_date ?? booking?.check_in_date,
   }));
+
+  const roomLines: RoomChargeLine[] = (bookingRooms ?? []).map((br) => {
+    const r = Array.isArray(br.rooms) ? br.rooms[0] : br.rooms;
+    const nights = Math.max(
+      1,
+      Math.round(
+        (new Date(br.check_out_date).getTime() -
+          new Date(br.check_in_date).getTime()) /
+          86400000
+      ) || 1
+    );
+    return {
+      roomNumber: r?.room_number ?? "",
+      roomName: r?.name ?? "Room",
+      selectedMode: br.selected_mode,
+      nights,
+      nightlyRatePaise: br.nightly_rate_paise,
+      totalPaise: br.nightly_rate_paise * nights,
+    };
+  });
 
   const initialMenu: OfflineMenuRecord[] = (menu ?? []).map((m) => ({
     id: m.id,
@@ -123,6 +159,10 @@ export default async function BookingBillPage({
       gstin={homestay?.gstin ?? null}
       defaultCookingRatePaise={homestay?.per_kg_cooking_rate_paise ?? 25000}
       isOwner={isOwner}
+      roomLines={roomLines}
+      initialInvoiceNumber={invoiceRow?.invoice_number}
+      initialTemplateId={(invoiceRow?.template_id as InvoiceTemplateId | undefined) ?? "COASTAL_CLASSIC"}
+      initialEditedAt={invoiceRow?.edited_at}
     />
   );
 }

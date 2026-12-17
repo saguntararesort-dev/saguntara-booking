@@ -50,6 +50,7 @@ export interface DraftBillItem {
   unitPricePaise: number;
   weightKg?: number | null;
   isCookingService?: boolean;
+  orderDate?: string;
 }
 
 export interface OfflineDraftBillRecord {
