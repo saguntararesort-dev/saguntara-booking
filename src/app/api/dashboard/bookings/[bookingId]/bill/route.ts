@@ -19,6 +19,7 @@ const billItemSchema = z.object({
   unitPricePaise: z.number().int().min(0).max(10000000),
   weightKg: z.number().positive().max(500).nullable().optional(),
   isCookingService: z.boolean().optional(),
+  orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 const pinDeleteSchema = z.object({
@@ -30,6 +31,7 @@ const saveDraftSchema = z.object({
   items: z.array(billItemSchema).max(200),
   extraChargesPaise: z.number().int().min(0).max(10000000).default(0),
   discountPaise: z.number().int().min(0).max(10000000).default(0),
+  templateId: z.enum(["COASTAL_CLASSIC", "MINIMAL_MODERN", "WARM_KONKAN"]).optional(),
   idempotencyKey: z.string().trim().max(120).optional(),
 });
 
@@ -51,6 +53,10 @@ const patchBillActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("TOGGLE_ROOM_MODE"),
     mode: z.enum(["AC", "NON_AC"]),
+  }),
+  z.object({
+    action: z.literal("SAVE_INVOICE_TEMPLATE"),
+    templateId: z.enum(["COASTAL_CLASSIC", "MINIMAL_MODERN", "WARM_KONKAN"]),
   }),
 ]);
 
@@ -108,6 +114,7 @@ async function syncBookingDraftItems(
           is_cooking_service: Boolean(item.isCookingService),
           meal_slot: "LUNCH",
           scheduled_for: nowIso,
+          order_date: item.orderDate ?? booking.check_in_date,
           is_custom_request: !item.menuItemId,
           status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
         };
@@ -123,6 +130,7 @@ async function syncBookingDraftItems(
     advancePaidPaise: booking.advance_paid_paise,
   });
 
+  const nowStamp = new Date().toISOString();
   await serviceClient
     .from("bookings")
     .update({
@@ -131,9 +139,27 @@ async function syncBookingDraftItems(
       discount_paise: calc.discountPaise,
       final_balance_paise: calc.baseBalanceDuePaise,
       bill_status: billStatus,
-      bill_updated_at: new Date().toISOString(),
+      bill_updated_at: nowStamp,
     })
     .eq("id", bookingId);
+
+  const invoiceNumber = booking.booking_code.startsWith("SGT-")
+    ? booking.booking_code.replace("SGT-", "INV-")
+    : `INV-${booking.booking_code}`;
+
+  await serviceClient
+    .from("invoices")
+    .upsert(
+      {
+        booking_id: bookingId,
+        invoice_number: invoiceNumber,
+        status: billStatus,
+        edited_at: nowStamp,
+        finalized_at: billStatus === "FINALIZED" ? nowStamp : null,
+        updated_at: nowStamp,
+      },
+      { onConflict: "booking_id" }
+    );
 
   return { booking, calc };
 }
@@ -580,6 +606,31 @@ export async function PATCH(
     });
 
     return NextResponse.json({ unlocked: true, billStatus: "DRAFT" });
+  }
+
+  if (parsed.data.action === "SAVE_INVOICE_TEMPLATE") {
+    const nowStamp = new Date().toISOString();
+    const invoiceNumber = booking.booking_code.startsWith("SGT-")
+      ? booking.booking_code.replace("SGT-", "INV-")
+      : `INV-${booking.booking_code}`;
+    await serviceClient.from("invoices").upsert(
+      {
+        booking_id: booking.id,
+        invoice_number: invoiceNumber,
+        template_id: parsed.data.templateId,
+        status: booking.bill_status,
+        edited_by: auth.userId,
+        edited_at: nowStamp,
+        updated_at: nowStamp,
+      },
+      { onConflict: "booking_id" }
+    );
+    return NextResponse.json({
+      saved: true,
+      templateId: parsed.data.templateId,
+      editedAt: nowStamp,
+      invoiceNumber,
+    });
   }
 
   if (parsed.data.action === "TOGGLE_ROOM_MODE") {

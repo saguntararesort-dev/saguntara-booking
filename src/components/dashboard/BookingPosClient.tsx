@@ -10,10 +10,14 @@ import { formatInr } from "@/services/pricing";
 import {
   calculatePosFolioBalance,
   calculateSplitPaymentGrossUp,
+  groupItemsByDay,
   rankTop24MenuItems,
   serializeCleanInvoice,
   type CleanCustomerInvoice,
+  type InvoiceTemplateId,
+  type RoomChargeLine,
 } from "@/services/pos";
+import InvoiceTemplates from "./InvoiceTemplates";
 import {
   enqueueSyncMutation,
   getOfflineDb,
@@ -39,6 +43,10 @@ interface Props {
   gstin?: string | null;
   defaultCookingRatePaise?: number;
   isOwner?: boolean;
+  roomLines?: RoomChargeLine[];
+  initialInvoiceNumber?: string;
+  initialTemplateId?: InvoiceTemplateId;
+  initialEditedAt?: string;
 }
 
 export default function BookingPosClient({
@@ -50,6 +58,10 @@ export default function BookingPosClient({
   gstin = null,
   defaultCookingRatePaise = 25000,
   isOwner = false,
+  roomLines = [],
+  initialInvoiceNumber,
+  initialTemplateId = "COASTAL_CLASSIC",
+  initialEditedAt,
 }: Props) {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -94,6 +106,26 @@ export default function BookingPosClient({
     String(defaultCookingRatePaise / 100)
   );
   const [roomMode, setRoomMode] = useState<"AC" | "NON_AC">("AC");
+  const [selectedOrderDate, setSelectedOrderDate] = useState<string>(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      initialBooking &&
+      today >= initialBooking.check_in_date &&
+      today <= initialBooking.check_out_date
+    ) {
+      return today;
+    }
+    return initialBooking?.check_in_date ?? today;
+  });
+  const [templateId, setTemplateId] =
+    useState<InvoiceTemplateId>(initialTemplateId);
+  const [invoiceNumber] = useState<string>(
+    initialInvoiceNumber ??
+      (initialBooking?.booking_code
+        ? initialBooking.booking_code.replace("SGT-", "INV-")
+        : "INV-DRAFT")
+  );
+  const [editedAt, setEditedAt] = useState<string | undefined>(initialEditedAt);
 
   async function handleToggleRoomMode(nextMode: "AC" | "NON_AC") {
     if (!online || billStatus === "FINALIZED") return;
@@ -273,7 +305,11 @@ export default function BookingPosClient({
     setStatusMsg(null);
     let targetFocusIdx = -1;
     setItems((prev) => {
-      const idx = prev.findIndex((p) => p.menuItemId === item.id);
+      const idx = prev.findIndex(
+        (p) =>
+          p.menuItemId === item.id &&
+          (p.orderDate ?? selectedOrderDate) === selectedOrderDate
+      );
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
@@ -288,6 +324,7 @@ export default function BookingPosClient({
           itemName: item.name_en,
           quantity: 1,
           unitPricePaise: item.price_paise,
+          orderDate: selectedOrderDate,
         },
       ];
     });
@@ -302,7 +339,7 @@ export default function BookingPosClient({
         }
       }, 30);
     }
-  }, []);
+  }, [selectedOrderDate]);
 
   function addCookingServiceToBill() {
     const weight = Number(cookWeightKg);
@@ -321,6 +358,7 @@ export default function BookingPosClient({
         unitPricePaise: ratePaise,
         weightKg: Number(weight.toFixed(3)),
         isCookingService: true,
+        orderDate: selectedOrderDate,
       },
     ]);
   }
@@ -449,6 +487,9 @@ export default function BookingPosClient({
     const idempotencyKey = `cash-${bookingId}-${Date.now()}`;
 
     const localInvoice = serializeCleanInvoice({
+      invoiceNumber,
+      templateId,
+      editedAt: new Date().toISOString(),
       bookingCode: booking.booking_code,
       guestName: booking.guest_name,
       roomLabel: `Room ${booking.room_number} (${booking.room_name})`,
@@ -461,6 +502,7 @@ export default function BookingPosClient({
       extraChargesPaise,
       discountPaise,
       advancePaidPaise: booking.advance_paid_paise,
+      roomLines,
       items,
     });
 
@@ -1134,86 +1176,159 @@ export default function BookingPosClient({
             </div>
           </div>
 
-          {/* Food & Retail Items List */}
-          <div className="space-y-2 border-t border-stone-200 pt-3">
-            <div className="flex items-center justify-between">
+          {/* Food & Retail Items List (Day-Wise Grouped) */}
+          <div className="space-y-2.5 border-t border-stone-200 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
-                Food &amp; Retail Items ({items.length})
+                Day-Wise Food &amp; Extras ({items.length})
               </h3>
               <span className="font-mono text-xs font-bold text-stone-800">
                 {formatInr(folio.foodTotalPaise)}
               </span>
             </div>
 
+            {/* Active Billing Date Selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-xs">
+              <span className="font-semibold text-amber-950">
+                Adding for Date:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {booking &&
+                  [0, 1, 2].map((offset) => {
+                    const [y, m, d] = booking.check_in_date
+                      .split("-")
+                      .map(Number);
+                    const iso = new Date(Date.UTC(y, m - 1, d + offset))
+                      .toISOString()
+                      .slice(0, 10);
+                    return (
+                      <button
+                        key={offset}
+                        type="button"
+                        onClick={() => setSelectedOrderDate(iso)}
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                          selectedOrderDate === iso
+                            ? "bg-amber-800 text-white"
+                            : "bg-white text-stone-700"
+                        }`}
+                      >
+                        Day {offset + 1}
+                      </button>
+                    );
+                  })}
+                <div className="w-32">
+                  <DateInputDDMMYYYY
+                    ariaLabel="Order date"
+                    value={selectedOrderDate}
+                    onChange={(val) => setSelectedOrderDate(val)}
+                    className="rounded border border-stone-300 bg-white px-2 py-0.5 text-[11px]"
+                  />
+                </div>
+              </div>
+            </div>
+
             {items.length === 0 ? (
               <p className="rounded-xl border border-dashed border-stone-300 p-4 text-center text-xs text-stone-500">
-                Tap any item on the left to add it to this guest&apos;s bill.
+                Tap any item on the left to add it to {formatDateDDMMYYYY(selectedOrderDate)}.
               </p>
             ) : (
-              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-                {items.map((item, idx) => (
+              <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+                {groupItemsByDay(
+                  items.map((it) => ({
+                    name: it.itemName,
+                    quantity: it.quantity,
+                    unitPricePaise: it.unitPricePaise,
+                    lineTotalPaise:
+                      it.isCookingService && it.weightKg && it.weightKg > 0
+                        ? Math.round(it.weightKg * it.unitPricePaise)
+                        : it.quantity * it.unitPricePaise,
+                    orderDate: it.orderDate ?? booking.check_in_date,
+                  })),
+                  booking.check_in_date
+                ).map((grp) => (
                   <div
-                    key={`${item.menuItemId ?? item.itemName}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs"
+                    key={grp.dateIso}
+                    className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50/70 p-2"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-stone-900">
-                        {item.itemName}
-                        {item.isCookingService && item.weightKg
-                          ? ` (${item.weightKg} kg)`
-                          : ""}
-                      </p>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <span className="text-[10px] text-stone-500">
-                          {item.isCookingService ? "₹/kg" : "₹"}
-                        </span>
-                        <input
-                          ref={(el) => {
-                            priceInputRefs.current[idx] = el;
-                          }}
-                          type="number"
-                          min={0}
-                          aria-label={`Unit price for ${item.itemName}`}
-                          value={Math.round(item.unitPricePaise / 100)}
-                          onChange={(e) =>
-                            updateItemPriceRupees(idx, e.target.value)
-                          }
-                          className="w-16 rounded border border-stone-300 px-1.5 py-0.5 font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateItemQty(idx, -1)}
-                        className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
-                      >
-                        -
-                      </button>
-                      <span className="w-5 text-center font-mono font-bold">
-                        {item.isCookingService && item.weightKg
-                          ? `${item.weightKg}k`
-                          : item.quantity}
+                    <div className="flex items-center justify-between border-b border-stone-200 pb-1 text-[11px] font-bold text-stone-700">
+                      <span>
+                        {grp.dayLabel} ({formatDateDDMMYYYY(grp.dateIso)})
                       </span>
-                      {!item.isCookingService && (
-                        <button
-                          type="button"
-                          onClick={() => updateItemQty(idx, 1)}
-                          className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
-                        >
-                          +
-                        </button>
-                      )}
+                      <span className="font-mono text-amber-900">
+                        {formatInr(grp.dailySubtotalPaise)}
+                      </span>
                     </div>
+                    {items.map((item, idx) => {
+                      const itemDate = (
+                        item.orderDate ?? booking.check_in_date
+                      ).slice(0, 10);
+                      if (itemDate !== grp.dateIso) return null;
+                      return (
+                        <div
+                          key={`${item.menuItemId ?? item.itemName}-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold text-stone-900">
+                              {item.itemName}
+                              {item.isCookingService && item.weightKg
+                                ? ` (${item.weightKg} kg)`
+                                : ""}
+                            </p>
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <span className="text-[10px] text-stone-500">
+                                {item.isCookingService ? "₹/kg" : "₹"}
+                              </span>
+                              <input
+                                ref={(el) => {
+                                  priceInputRefs.current[idx] = el;
+                                }}
+                                type="number"
+                                min={0}
+                                aria-label={`Unit price for ${item.itemName}`}
+                                value={Math.round(item.unitPricePaise / 100)}
+                                onChange={(e) =>
+                                  updateItemPriceRupees(idx, e.target.value)
+                                }
+                                className="w-16 rounded border border-stone-300 px-1.5 py-0.5 font-mono text-xs"
+                              />
+                            </div>
+                          </div>
 
-                    <span className="w-16 text-right font-mono font-bold text-stone-900">
-                      {formatInr(
-                        item.isCookingService && item.weightKg
-                          ? Math.round(item.weightKg * item.unitPricePaise)
-                          : item.quantity * item.unitPricePaise
-                      )}
-                    </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => updateItemQty(idx, -1)}
+                              className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
+                            >
+                              -
+                            </button>
+                            <span className="w-5 text-center font-mono font-bold">
+                              {item.isCookingService && item.weightKg
+                                ? `${item.weightKg}k`
+                                : item.quantity}
+                            </span>
+                            {!item.isCookingService && (
+                              <button
+                                type="button"
+                                onClick={() => updateItemQty(idx, 1)}
+                                className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
+                              >
+                                +
+                              </button>
+                            )}
+                          </div>
+
+                          <span className="w-16 text-right font-mono font-bold text-stone-900">
+                            {formatInr(
+                              item.isCookingService && item.weightKg
+                                ? Math.round(item.weightKg * item.unitPricePaise)
+                                : item.quantity * item.unitPricePaise
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
               </div>
@@ -1319,6 +1434,36 @@ export default function BookingPosClient({
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() =>
+                setInvoice(
+                  serializeCleanInvoice({
+                    invoiceNumber,
+                    templateId,
+                    editedAt,
+                    bookingCode: booking.booking_code,
+                    guestName: booking.guest_name,
+                    roomLabel: `Room ${booking.room_number} (${booking.room_name})`,
+                    checkInDate: booking.check_in_date,
+                    checkOutDate: booking.check_out_date,
+                    billStatus,
+                    gstEnabled,
+                    gstin,
+                    roomTotalPaise: booking.room_total_paise,
+                    extraChargesPaise,
+                    discountPaise,
+                    advancePaidPaise: booking.advance_paid_paise,
+                    roomLines,
+                    items,
+                  })
+                )
+              }
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-800 transition hover:bg-stone-100"
+            >
+              Preview Consolidated Invoice &amp; Templates
+            </button>
+
             {billStatus === "FINALIZED" && booking?.status !== "CHECKED_OUT" && (
               <button
                 type="button"
@@ -1360,171 +1505,43 @@ export default function BookingPosClient({
         </div>
       </div>
 
-      {/* Printable Clean Customer Invoice Modal (A4 or 80mm Thermal) */}
+      {/* Printable Clean Customer Invoice Modal (3 Templates + Switcher) */}
       {invoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 print:static print:bg-white print:p-0">
-          <div
-            className={`w-full rounded-2xl bg-white p-6 text-stone-900 shadow-2xl print:shadow-none ${
-              printMode === "THERMAL_80MM" ? "max-w-[320px] p-3" : "max-w-lg"
-            }`}
-          >
-            <div className="mb-3 flex items-center justify-between gap-2 print:hidden">
-              <span className="text-[11px] font-bold uppercase text-stone-500">
-                Print Format:
-              </span>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPrintMode("A4")}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                    printMode === "A4"
-                      ? "bg-amber-800 text-white"
-                      : "bg-stone-100 text-stone-700"
-                  }`}
-                >
-                  A4 Invoice
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintMode("THERMAL_80MM")}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                    printMode === "THERMAL_80MM"
-                      ? "bg-amber-800 text-white"
-                      : "bg-stone-100 text-stone-700"
-                  }`}
-                >
-                  80mm Thermal
-                </button>
-              </div>
-            </div>
-            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
-              <div>
-                <h2 className="font-headline text-xl font-bold">
-                  Saguntara Homestay — Guest Folio Invoice
-                </h2>
-                <p className="text-xs text-stone-600">
-                  Booking {invoice.bookingCode} &middot; {invoice.guestName}
-                </p>
-                <p className="text-xs text-stone-500">
-                  {invoice.roomLabel} &middot;{" "}
-                  {formatDateDDMMYYYY(invoice.checkInDate)} &rarr;{" "}
-                  {formatDateDDMMYYYY(invoice.checkOutDate)}
-                </p>
-              </div>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                {invoice.billStatus}
-              </span>
-            </div>
-
-            <table className="mt-4 w-full text-left text-xs">
-              <thead className="border-b border-stone-200 text-stone-500">
-                <tr>
-                  <th className="py-1.5">Description</th>
-                  <th className="py-1.5 text-right">Qty</th>
-                  <th className="py-1.5 text-right">Price</th>
-                  <th className="py-1.5 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                <tr>
-                  <td className="py-2 font-medium">Room Charges</td>
-                  <td className="py-2 text-right">1</td>
-                  <td className="py-2 text-right font-mono">
-                    {formatInr(invoice.roomTotalPaise)}
-                  </td>
-                  <td className="py-2 text-right font-mono font-semibold">
-                    {formatInr(invoice.roomTotalPaise)}
-                  </td>
-                </tr>
-                {invoice.items.map((it, idx) => (
-                  <tr key={idx}>
-                    <td className="py-2">{it.name}</td>
-                    <td className="py-2 text-right font-mono">{it.quantity}</td>
-                    <td className="py-2 text-right font-mono">
-                      {formatInr(it.unitPricePaise)}
-                    </td>
-                    <td className="py-2 text-right font-mono font-semibold">
-                      {formatInr(it.lineTotalPaise)}
-                    </td>
-                  </tr>
-                ))}
-                {invoice.extraChargesPaise > 0 && (
-                  <tr>
-                    <td className="py-2">Extra Charges</td>
-                    <td className="py-2 text-right">1</td>
-                    <td className="py-2 text-right font-mono">
-                      {formatInr(invoice.extraChargesPaise)}
-                    </td>
-                    <td className="py-2 text-right font-mono font-semibold">
-                      {formatInr(invoice.extraChargesPaise)}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-
-            <div className="mt-4 space-y-1 border-t border-stone-200 pt-3 text-xs">
-              {invoice.gstEnabled && (
-                <>
-                  {invoice.gstin && (
-                    <div className="flex justify-between text-[11px] text-stone-500">
-                      <span>GSTIN</span>
-                      <span className="font-mono">{invoice.gstin}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span>CGST (6%)</span>
-                    <span className="font-mono">
-                      {formatInr(invoice.cgstPaise)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>SGST (6%)</span>
-                    <span className="font-mono">
-                      {formatInr(invoice.sgstPaise)}
-                    </span>
-                  </div>
-                </>
-              )}
-              {invoice.discountPaise > 0 && (
-                <div className="flex justify-between">
-                  <span>Discount</span>
-                  <span className="font-mono">
-                    - {formatInr(invoice.discountPaise)}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span>Advance Paid</span>
-                <span className="font-mono">
-                  - {formatInr(invoice.advancePaidPaise)}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-stone-200 pt-2 text-sm font-bold">
-                <span>Cash Settled / Balance</span>
-                <span className="font-mono">
-                  {formatInr(invoice.baseBalanceDuePaise)}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2 print:hidden">
-              <button
-                type="button"
-                onClick={() => setInvoice(null)}
-                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="rounded-lg bg-amber-800 px-4 py-1.5 text-xs font-bold text-white"
-              >
-                Print / Save PDF
-              </button>
-            </div>
-          </div>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 print:static print:bg-white print:p-0"
+          onClick={() => setInvoice(null)}
+        >
+          <InvoiceTemplates
+            invoice={invoice}
+            templateId={templateId}
+            printMode={printMode}
+            onSelectTemplate={async (nextTid) => {
+              setTemplateId(nextTid);
+              setInvoice((prev) =>
+                prev ? { ...prev, templateId: nextTid } : prev
+              );
+              if (online) {
+                const res = await fetch(
+                  `/api/dashboard/bookings/${bookingId}/bill`,
+                  {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "SAVE_INVOICE_TEMPLATE",
+                      templateId: nextTid,
+                    }),
+                  }
+                );
+                if (res.ok) {
+                  const data = await res.json();
+                  setEditedAt(data.editedAt);
+                }
+              }
+            }}
+            onPrint={() => window.print()}
+            onSendWhatsApp={handleSendWhatsAppBill}
+            onClose={() => setInvoice(null)}
+          />
         </div>
       )}
     </div>

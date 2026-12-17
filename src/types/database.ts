@@ -707,6 +707,7 @@ export type Database = {
           custom_notes: string | null;
           meal_slot: MealSlot;
           scheduled_for: string;
+          order_date: string;
           status: FoodOrderStatus;
           created_at: string;
           updated_at: string;
@@ -726,6 +727,7 @@ export type Database = {
           custom_notes?: string | null;
           meal_slot: MealSlot;
           scheduled_for: string;
+          order_date?: string;
           status?: FoodOrderStatus;
           created_at?: string;
           updated_at?: string;
@@ -743,6 +745,7 @@ export type Database = {
           custom_notes?: string | null;
           meal_slot?: MealSlot;
           scheduled_for?: string;
+          order_date?: string;
           status?: FoodOrderStatus;
           created_at?: string;
           updated_at?: string;
@@ -761,6 +764,48 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      invoices: {
+        Row: {
+          id: string;
+          booking_id: string;
+          invoice_number: string;
+          template_id: "COASTAL_CLASSIC" | "MINIMAL_MODERN" | "WARM_KONKAN";
+          status: "DRAFT" | "FINALIZED";
+          snapshot_json: Json;
+          edited_by: string | null;
+          edited_at: string;
+          finalized_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          invoice_number: string;
+          template_id?: "COASTAL_CLASSIC" | "MINIMAL_MODERN" | "WARM_KONKAN";
+          status?: "DRAFT" | "FINALIZED";
+          snapshot_json?: Json;
+          edited_by?: string | null;
+          edited_at?: string;
+          finalized_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          invoice_number?: string;
+          template_id?: "COASTAL_CLASSIC" | "MINIMAL_MODERN" | "WARM_KONKAN";
+          status?: "DRAFT" | "FINALIZED";
+          snapshot_json?: Json;
+          edited_by?: string | null;
+          edited_at?: string;
+          finalized_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       expenses: {
         Row: {
