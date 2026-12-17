@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getOfflineDb } from "@/lib/offline/db";
 import { flushSyncQueue } from "@/lib/offline/sync";
 
-export default function SyncStatusBar() {
+export default function SyncStatusBar({ iconOnly = false }: { iconOnly?: boolean }) {
   const router = useRouter();
   const [online, setOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
@@ -116,6 +117,31 @@ export default function SyncStatusBar() {
       void supabase.removeChannel(channel);
     };
   }, [online, syncCloud]);
+
+  if (iconOnly) {
+    const tooltip = online
+      ? `Online${pendingCount > 0 ? ` · ${pendingCount} queued` : ""}${
+          lastSyncedAt ? ` · Synced ${lastSyncedAt}` : " · Click to Sync Cloud"
+        }`
+      : `Offline Mode${pendingCount > 0 ? ` (${pendingCount} queued)` : ""}`;
+    return (
+      <button
+        type="button"
+        onClick={() => void syncCloud()}
+        disabled={!online || syncing}
+        title={tooltip}
+        aria-label="Online status and Cloud Sync"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
+      >
+        <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+        <span
+          className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-white dark:ring-stone-800 ${
+            online ? "bg-emerald-500" : "bg-red-500"
+          }`}
+        />
+      </button>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">

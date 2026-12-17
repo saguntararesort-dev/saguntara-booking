@@ -1,38 +1,26 @@
 import { createClient } from "@/lib/supabase/server";
-import WalkInBookingForm from "@/components/dashboard/WalkInBookingForm";
 import TapeChart from "@/components/dashboard/TapeChart";
 import DashboardBookingsClient, {
   type DashboardBookingRow,
 } from "@/components/dashboard/DashboardBookingsClient";
-import DashboardInventorySection from "@/components/dashboard/DashboardInventorySection";
 import { formatInr } from "@/services/pricing";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   const [
-    { data: homestay },
     { data: rooms },
-    { data: menuItems },
     { data: bookings },
     { data: bookingRooms },
     { data: otaBlocks },
   ] = await Promise.all([
-    supabase.from("homestays").select("id").limit(1).maybeSingle(),
     supabase
       .from("rooms")
-      .select(
-        "id, homestay_id, item_code, name, room_number, category, room_category, default_ac_mode, base_rate_paise, allow_ac_switch, non_ac_rate_paise, extra_adult_rate_paise, max_adults, bed_type, description, search_keywords, is_active, housekeeping_status"
-      )
+      .select("id, name, room_number, is_active, housekeeping_status")
+      .eq("is_active", true)
       .eq("is_archived", false)
       .order("room_number", { ascending: true }),
-    supabase
-      .from("food_menu")
-      .select(
-        "id, homestay_id, item_code, name_en, category, item_type, cuisine_type, sub_category, unit, pieces_or_portion, price_paise, manual_price_on_bill, is_price_editable, search_keywords, is_available"
-      )
-      .eq("is_archived", false)
-      .order("name_en", { ascending: true }),
     supabase
       .from("bookings")
       .select(
@@ -43,16 +31,14 @@ export default async function DashboardPage() {
       .limit(35),
     supabase
       .from("booking_rooms")
-      .select("booking_id, room_id, check_in_date, check_out_date, status, rooms(room_number, name)")
+      .select("booking_id, room_id, check_in_date, check_out_date, status")
       .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"]),
     supabase
       .from("external_calendar_blocks")
       .select("id, room_id, source, summary, start_date, end_date"),
   ]);
 
-  const allRooms = rooms ?? [];
-  const activeRooms = allRooms.filter((r) => r.is_active);
-  const allMenuItems = menuItems ?? [];
+  const activeRooms = rooms ?? [];
   const allBookings = bookings ?? [];
   const bookingMap = new Map(allBookings.map((b) => [b.id, b]));
 
@@ -83,25 +69,23 @@ export default async function DashboardPage() {
         status: b.status,
       })),
   ];
+
   const activeCount = allBookings.filter(
     (b) => b.status === "CONFIRMED" || b.status === "CHECKED_IN"
   ).length;
   const totalBalanceDue = allBookings
     .filter((b) => b.status === "CONFIRMED" || b.status === "CHECKED_IN")
     .reduce((sum, b) => sum + b.final_balance_paise, 0);
+  const todaysCheckIns = allBookings.filter(
+    (b) =>
+      b.check_in_date === todayIso &&
+      b.status !== "CANCELLED" &&
+      b.status !== "EXPIRED"
+  ).length;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-headline text-2xl font-bold text-[#1C1917] dark:text-[#F5F5F4]">
-          Operations &amp; Walk-In Desk
-        </h1>
-        <p className="text-sm text-[#57534E] dark:text-[#A8A29E]">
-          Create walk-in or phone reservations and monitor live bookings.
-        </p>
-      </div>
-
-      {/* KPI Summary Row */}
+    <div className="space-y-5">
+      {/* Compact 4-Card KPI Strip */}
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <article className="rounded-2xl border border-[#E7E5E4] bg-white p-5 dark:border-[#292524] dark:bg-[#1C1917]">
           <span className="block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
@@ -113,9 +97,9 @@ export default async function DashboardPage() {
         </article>
         <article className="rounded-2xl border border-[#E7E5E4] bg-white p-5 dark:border-[#292524] dark:bg-[#1C1917]">
           <span className="block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
-            Confirmed / Checked-In
+            Confirmed / Checked-In Stays
           </span>
-          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#92400E] dark:text-[#F59E0B]">
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#047857]">
             {activeCount} Stays
           </span>
         </article>
@@ -123,16 +107,16 @@ export default async function DashboardPage() {
           <span className="block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
             Balance Due (Active)
           </span>
-          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#047857]">
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#B91C1C] dark:text-[#FCA5A5]">
             {formatInr(totalBalanceDue)}
           </span>
         </article>
         <article className="rounded-2xl border border-[#E7E5E4] bg-white p-5 dark:border-[#292524] dark:bg-[#1C1917]">
           <span className="block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
-            Recent Bookings
+            Today&apos;s Check-ins
           </span>
-          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#B45309] dark:text-[#FBBF24]">
-            {allBookings.length} Total
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
+            {todaysCheckIns} Arrivals
           </span>
         </article>
       </section>
@@ -154,8 +138,6 @@ export default async function DashboardPage() {
           endDate: o.end_date,
         }))}
       />
-
-      <WalkInBookingForm rooms={activeRooms} bookedBlocks={tapeBlocks} />
 
       <DashboardBookingsClient
         initialBookings={allBookings.map((b): DashboardBookingRow => {
@@ -182,12 +164,6 @@ export default async function DashboardPage() {
             updated_at: b.updated_at,
           };
         })}
-      />
-
-      <DashboardInventorySection
-        homestayId={homestay?.id ?? ""}
-        rooms={allRooms}
-        menuItems={allMenuItems}
       />
     </div>
   );

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Settings } from "lucide-react";
 import { formatDateDDMMYYYY } from "@/lib/date";
 
 export interface TapeChartRoom {
@@ -73,6 +74,9 @@ export default function TapeChart({
     new Date().toISOString().slice(0, 10)
   );
   const [daysCount, setDaysCount] = useState(14);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [showLegend, setShowLegend] = useState(true);
+  const [showOtaBlocks, setShowOtaBlocks] = useState(true);
   const [localHousekeeping, setLocalHousekeeping] = useState<
     Record<string, "CLEAN" | "DIRTY" | "INSPECTING">
   >({});
@@ -97,55 +101,97 @@ export default function TapeChart({
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+    <section className="space-y-3 rounded-2xl border border-[#E7E5E4] bg-white p-5 shadow-sm dark:border-[#292524] dark:bg-[#1C1917]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-stone-900">
+          <h2 className="text-lg font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
             Room &times; Date Tape Chart &amp; Housekeeping
           </h2>
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
             Tap any room&apos;s housekeeping badge to cycle Clean &rarr; Dirty
             &rarr; Inspecting.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="relative flex flex-wrap items-center gap-2 text-xs">
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+            className="rounded-lg border border-stone-300 px-2.5 py-1.5 dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
           />
-          <select
-            value={daysCount}
-            onChange={(e) => setDaysCount(Number(e.target.value))}
-            className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+          <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 dark:border-[#292524] dark:bg-[#141210]">
+            {([7, 14, 30] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setDaysCount(d)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  daysCount === d
+                    ? "bg-[#92400E] text-white dark:bg-[#F59E0B] dark:text-[#291300]"
+                    : "text-stone-600 hover:text-stone-900 dark:text-[#A8A29E]"
+                }`}
+              >
+                {d}D
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setPrefsOpen((prev) => !prev)}
+            aria-label="Chart preferences"
+            title="Chart preferences"
+            className="rounded-lg border border-stone-200 p-1.5 text-stone-600 hover:bg-stone-100 dark:border-[#292524] dark:text-[#A8A29E] dark:hover:bg-[#292524]"
           >
-            <option value={7}>7 Days</option>
-            <option value={14}>14 Days</option>
-            <option value={30}>30 Days</option>
-          </select>
+            <Settings className="h-4 w-4" />
+          </button>
+
+          {prefsOpen && (
+            <div className="absolute right-0 top-10 z-20 w-56 space-y-2 rounded-xl border border-stone-200 bg-white p-3 shadow-xl dark:border-[#292524] dark:bg-[#1C1917]">
+              <p className="text-[11px] font-bold uppercase text-stone-500">
+                Chart Preferences
+              </p>
+              <label className="flex items-center gap-2 text-xs text-stone-700 dark:text-[#F5F5F4]">
+                <input
+                  type="checkbox"
+                  checked={showLegend}
+                  onChange={(e) => setShowLegend(e.target.checked)}
+                />
+                Show Status Legend
+              </label>
+              <label className="flex items-center gap-2 text-xs text-stone-700 dark:text-[#F5F5F4]">
+                <input
+                  type="checkbox"
+                  checked={showOtaBlocks}
+                  onChange={(e) => setShowOtaBlocks(e.target.checked)}
+                />
+                Show OTA iCal Blocks
+              </label>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
-        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
-          CONFIRMED
-        </span>
-        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
-          CHECKED IN
-        </span>
-        <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-800">
-          PENDING PAYMENT
-        </span>
-        <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-stone-700">
-          OTA BLOCKED
-        </span>
-        <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-stone-600">
-          AVAILABLE
-        </span>
-      </div>
+      {showLegend && (
+        <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+            CONFIRMED
+          </span>
+          <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-800">
+            CHECKED IN
+          </span>
+          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+            PENDING ADVANCE
+          </span>
+          <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-stone-700">
+            OTA BLOCKED
+          </span>
+          <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-stone-600">
+            AVAILABLE
+          </span>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
@@ -206,22 +252,23 @@ export default function TapeChart({
                           iso >= b.checkInDate &&
                           iso < b.checkOutDate
                       );
-                      const ota = !activeBooking
-                        ? otaBlocks.find(
-                            (o) =>
-                              o.roomId === room.id &&
-                              iso >= o.startDate &&
-                              iso < o.endDate
-                          )
-                        : null;
+                      const ota =
+                        !activeBooking && showOtaBlocks
+                          ? otaBlocks.find(
+                              (o) =>
+                                o.roomId === room.id &&
+                                iso >= o.startDate &&
+                                iso < o.endDate
+                            )
+                          : null;
 
                       if (activeBooking) {
                         const cellCls =
                           activeBooking.status === "CHECKED_IN"
-                            ? "bg-emerald-100 text-emerald-900"
+                            ? "bg-sky-100 text-sky-900"
                             : activeBooking.status === "PENDING_PAYMENT"
-                              ? "bg-sky-100 text-sky-900"
-                              : "bg-amber-100 text-amber-900";
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-emerald-100 text-emerald-900";
                         return (
                           <td key={iso} className="p-0.5">
                             <Link
