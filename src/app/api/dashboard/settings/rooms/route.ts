@@ -31,9 +31,13 @@ export async function POST(request: Request) {
     .from("rooms")
     .insert({
       homestay_id: d.homestayId,
+      item_code: d.itemCode || null,
       name: d.name,
       room_number: d.roomNumber,
       category: d.category,
+      room_category: d.roomCategory,
+      default_ac_mode: d.defaultAcMode,
+      search_keywords: d.searchKeywords || null,
       bed_type: d.bedType,
       bathroom_type: d.bathroomType,
       has_balcony: d.hasBalcony,
@@ -70,7 +74,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await authorizeApiRole(["owner"]);
+  const auth = await authorizeApiRole(["owner", "manager"]);
   if (!auth.ok) return auth.response;
 
   const rawBody = await request.json().catch(() => null);
@@ -85,8 +89,14 @@ export async function PATCH(request: Request) {
   const d = parsed.data;
   const updates: Database["public"]["Tables"]["rooms"]["Update"] = {};
   if (typeof d.isActive === "boolean") updates.is_active = d.isActive;
+  if (d.itemCode !== undefined) updates.item_code = d.itemCode || null;
   if (d.name !== undefined) updates.name = d.name;
+  if (d.roomNumber !== undefined) updates.room_number = d.roomNumber;
   if (d.category !== undefined) updates.category = d.category;
+  if (d.roomCategory !== undefined) updates.room_category = d.roomCategory;
+  if (d.defaultAcMode !== undefined) updates.default_ac_mode = d.defaultAcMode;
+  if (d.searchKeywords !== undefined) updates.search_keywords = d.searchKeywords || null;
+  if (d.maxAdults !== undefined) updates.max_adults = d.maxAdults;
   if (d.baseRatePaise !== undefined) updates.base_rate_paise = d.baseRatePaise;
   if (d.weekendRatePaise !== undefined) updates.weekend_rate_paise = d.weekendRatePaise;
   if (typeof d.allowAcSwitch === "boolean") updates.allow_ac_switch = d.allowAcSwitch;

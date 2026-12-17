@@ -89,6 +89,58 @@ export default function BookingPosClient({
   const [cookRateRupees, setCookRateRupees] = useState(
     String(defaultCookingRatePaise / 100)
   );
+  const [roomMode, setRoomMode] = useState<"AC" | "NON_AC">("AC");
+
+  async function handleToggleRoomMode(nextMode: "AC" | "NON_AC") {
+    if (!online || billStatus === "FINALIZED") return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "TOGGLE_ROOM_MODE", mode: nextMode }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRoomMode(nextMode);
+        setBooking((prev) =>
+          prev
+            ? {
+                ...prev,
+                room_total_paise: data.roomTotalPaise,
+                final_balance_paise: data.finalBalancePaise,
+              }
+            : prev
+        );
+        setStatusMsg(`Room switched to ${nextMode === "AC" ? "AC" : "Non-AC"} rate.`);
+      } else {
+        setStatusMsg(data.error ?? "Could not switch AC/Non-AC mode.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCheckoutRoom() {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/dashboard/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CHECK_OUT" }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setBooking((prev) => (prev ? { ...prev, status: data.status } : prev));
+        setStatusMsg("Guest checked out & room freed on calendar.");
+        router.refresh();
+      } else {
+        setStatusMsg(data.error ?? "Failed to check out.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // Track online/offline & hydrate from IndexedDB if offline or draft is newer
   useEffect(() => {
@@ -951,8 +1003,38 @@ export default function BookingPosClient({
 
           {/* Room Charges + Extra + Discount */}
           <div className="space-y-2 text-sm">
-            <div className="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2">
-              <span className="font-medium text-stone-700">Room Charges</span>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-stone-700">Room Charges</span>
+                {billStatus === "DRAFT" && online && (
+                  <div className="inline-flex rounded-md border border-stone-200 bg-white p-0.5 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggleRoomMode("AC")}
+                      className={`rounded px-1.5 py-0.5 ${
+                        roomMode === "AC"
+                          ? "bg-sky-700 text-white"
+                          : "text-stone-600"
+                      }`}
+                    >
+                      AC
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggleRoomMode("NON_AC")}
+                      className={`rounded px-1.5 py-0.5 ${
+                        roomMode === "NON_AC"
+                          ? "bg-emerald-700 text-white"
+                          : "text-stone-600"
+                      }`}
+                    >
+                      Non-AC
+                    </button>
+                  </div>
+                )}
+              </div>
               <span className="font-mono font-bold text-stone-900">
                 {formatInr(folio.roomTotalPaise)}
               </span>
@@ -1166,6 +1248,17 @@ export default function BookingPosClient({
                 WhatsApp Bill (F9)
               </button>
             </div>
+
+            {billStatus === "FINALIZED" && booking?.status !== "CHECKED_OUT" && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCheckoutRoom()}
+                className="w-full rounded-xl bg-stone-900 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-stone-800 disabled:opacity-50"
+              >
+                Mark Checked-Out &amp; Free Room
+              </button>
+            )}
           </div>
         </aside>
       </div>

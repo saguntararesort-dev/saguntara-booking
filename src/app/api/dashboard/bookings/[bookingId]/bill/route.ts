@@ -48,6 +48,10 @@ const patchBillActionSchema = z.discriminatedUnion("action", [
     action: z.literal("UNLOCK_BILL"),
     reason: z.string().trim().min(5).max(300),
   }),
+  z.object({
+    action: z.literal("TOGGLE_ROOM_MODE"),
+    mode: z.enum(["AC", "NON_AC"]),
+  }),
 ]);
 
 async function syncBookingDraftItems(
@@ -576,6 +580,79 @@ export async function PATCH(
     });
 
     return NextResponse.json({ unlocked: true, billStatus: "DRAFT" });
+  }
+
+  if (parsed.data.action === "TOGGLE_ROOM_MODE") {
+    const mode = parsed.data.mode;
+    const { data: room } = await serviceClient
+      .from("rooms")
+      .select(
+        "id, base_rate_paise, weekend_rate_paise, non_ac_rate_paise, extra_adult_rate_paise, discount_enabled, discount_percent"
+      )
+      .eq("id", booking.room_id)
+      .maybeSingle();
+
+    if (!room) {
+      return NextResponse.json({ error: "Room not found" }, { status: 404 });
+    }
+
+    const effectiveBase =
+      mode === "NON_AC" && room.non_ac_rate_paise
+        ? room.non_ac_rate_paise
+        : room.base_rate_paise;
+
+    const { data: seasonalRates } = await serviceClient
+      .from("seasonal_pricing")
+      .select("start_date, end_date, nightly_rate_paise")
+      .eq("room_id", booking.room_id)
+      .lte("start_date", booking.check_out_date)
+      .gte("end_date", booking.check_in_date);
+
+    const pricing = calculateRoomPricing({
+      baseRatePaise: effectiveBase,
+      weekendRatePaise: mode === "NON_AC" ? null : room.weekend_rate_paise,
+      extraAdultRatePaise: room.extra_adult_rate_paise,
+      adults: booking.adults,
+      checkInDate: booking.check_in_date,
+      checkOutDate: booking.check_out_date,
+      seasonalRates: seasonalRates ?? [],
+      discountEnabled: room.discount_enabled,
+      discountPercent: room.discount_percent,
+    });
+
+    const newBalance = Math.max(
+      0,
+      pricing.roomTotalPaise +
+        booking.food_total_paise +
+        (booking.extra_charges_paise ?? 0) -
+        booking.discount_paise -
+        booking.advance_paid_paise
+    );
+
+    await serviceClient
+      .from("bookings")
+      .update({
+        room_total_paise: pricing.roomTotalPaise,
+        final_balance_paise: newBalance,
+        bill_updated_at: new Date().toISOString(),
+      })
+      .eq("id", booking.id);
+
+    await serviceClient
+      .from("booking_rooms")
+      .update({
+        selected_mode: mode,
+        nightly_rate_paise: Math.round(pricing.roomTotalPaise / pricing.nights),
+      })
+      .eq("booking_id", booking.id)
+      .eq("room_id", booking.room_id);
+
+    return NextResponse.json({
+      updated: true,
+      mode,
+      roomTotalPaise: pricing.roomTotalPaise,
+      finalBalancePaise: newBalance,
+    });
   }
 
   // EXTEND_STAY

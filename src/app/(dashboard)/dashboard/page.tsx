@@ -4,25 +4,35 @@ import TapeChart from "@/components/dashboard/TapeChart";
 import DashboardBookingsClient, {
   type DashboardBookingRow,
 } from "@/components/dashboard/DashboardBookingsClient";
+import DashboardInventorySection from "@/components/dashboard/DashboardInventorySection";
 import { formatInr } from "@/services/pricing";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
 
   const [
+    { data: homestay },
     { data: rooms },
+    { data: menuItems },
     { data: bookings },
     { data: bookingRooms },
     { data: otaBlocks },
   ] = await Promise.all([
+    supabase.from("homestays").select("id").limit(1).maybeSingle(),
     supabase
       .from("rooms")
       .select(
-        "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, housekeeping_status"
+        "id, homestay_id, item_code, name, room_number, category, room_category, default_ac_mode, base_rate_paise, allow_ac_switch, non_ac_rate_paise, max_adults, search_keywords, is_active, housekeeping_status"
       )
-      .eq("is_active", true)
       .eq("is_archived", false)
       .order("room_number", { ascending: true }),
+    supabase
+      .from("food_menu")
+      .select(
+        "id, homestay_id, item_code, name_en, category, item_type, cuisine_type, unit, pieces_or_portion, price_paise, manual_price_on_bill, is_price_editable, search_keywords, is_available"
+      )
+      .eq("is_archived", false)
+      .order("name_en", { ascending: true }),
     supabase
       .from("bookings")
       .select(
@@ -41,6 +51,8 @@ export default async function DashboardPage() {
   ]);
 
   const allRooms = rooms ?? [];
+  const activeRooms = allRooms.filter((r) => r.is_active);
+  const allMenuItems = menuItems ?? [];
   const allBookings = bookings ?? [];
   const bookingMap = new Map(allBookings.map((b) => [b.id, b]));
 
@@ -96,7 +108,7 @@ export default async function DashboardPage() {
             Active Rooms
           </span>
           <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-[#1C1917] dark:text-[#F5F5F4]">
-            {allRooms.length} Rooms
+            {activeRooms.length} Rooms
           </span>
         </article>
         <article className="rounded-2xl border border-[#E7E5E4] bg-white p-5 dark:border-[#292524] dark:bg-[#1C1917]">
@@ -126,7 +138,7 @@ export default async function DashboardPage() {
       </section>
 
       <TapeChart
-        rooms={allRooms.map((r) => ({
+        rooms={activeRooms.map((r) => ({
           id: r.id,
           name: r.name,
           room_number: r.room_number,
@@ -143,7 +155,7 @@ export default async function DashboardPage() {
         }))}
       />
 
-      <WalkInBookingForm rooms={allRooms} bookedBlocks={tapeBlocks} />
+      <WalkInBookingForm rooms={activeRooms} bookedBlocks={tapeBlocks} />
 
       <DashboardBookingsClient
         initialBookings={allBookings.map((b): DashboardBookingRow => {
@@ -170,6 +182,12 @@ export default async function DashboardPage() {
             updated_at: b.updated_at,
           };
         })}
+      />
+
+      <DashboardInventorySection
+        homestayId={homestay?.id ?? ""}
+        rooms={allRooms}
+        menuItems={allMenuItems}
       />
     </div>
   );

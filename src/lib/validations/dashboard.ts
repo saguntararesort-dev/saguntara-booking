@@ -27,6 +27,7 @@ export const walkInBookingSchema = z
       .regex(/^(\+91)?[6-9]\d{9}$/, "Valid 10-digit mobile required"),
     guestEmail: z.string().trim().email().optional().or(z.literal("")),
     source: z.enum(["WALK_IN", "PHONE"]),
+    bookingType: z.enum(["ADVANCE", "DIRECT_WALK_IN"]).default("ADVANCE"),
     collectHalfAdvance: z.boolean().default(true),
     notes: z
       .string()

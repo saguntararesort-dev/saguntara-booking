@@ -41,6 +41,7 @@ export async function POST(request: Request) {
       cuisine_type: d.cuisineType ?? null,
       meal_slot: d.mealSlot ?? null,
       unit: d.unit,
+      pieces_or_portion: d.piecesOrPortion || null,
       purchase_price_paise: d.purchasePricePaise,
       current_stock: d.currentStock,
       low_stock_limit: d.lowStockLimit,
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
       barcode: d.barcode || null,
       item_code: d.itemCode || null,
       is_price_editable: d.isPriceEditable,
+      manual_price_on_bill: d.manualPriceOnBill || d.pricePaise === 0,
       search_keywords: d.searchKeywords || null,
       sub_category: d.subCategory || null,
       prep_time_mins: d.prepTimeMins ?? 0,
@@ -84,8 +86,17 @@ export async function PATCH(request: Request) {
   if (typeof d.showOnBookingSite === "boolean") {
     updates.show_on_booking_site = d.showOnBookingSite;
   }
+  if (d.itemCode !== undefined) updates.item_code = d.itemCode || null;
   if (d.nameEn !== undefined) updates.name_en = d.nameEn;
+  if (d.unit !== undefined) updates.unit = d.unit;
+  if (d.piecesOrPortion !== undefined) updates.pieces_or_portion = d.piecesOrPortion || null;
   if (d.pricePaise !== undefined) updates.price_paise = d.pricePaise;
+  if (typeof d.manualPriceOnBill === "boolean") {
+    updates.manual_price_on_bill = d.manualPriceOnBill;
+  }
+  if (typeof d.isPriceEditable === "boolean") {
+    updates.is_price_editable = d.isPriceEditable;
+  }
   if (d.purchasePricePaise !== undefined) {
     updates.purchase_price_paise = d.purchasePricePaise;
   }
