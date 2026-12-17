@@ -18,7 +18,7 @@ export default async function DashboardPage() {
     supabase
       .from("rooms")
       .select(
-        "id, name, room_number, category, base_rate_paise, housekeeping_status"
+        "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, housekeeping_status"
       )
       .eq("is_active", true)
       .eq("is_archived", false)

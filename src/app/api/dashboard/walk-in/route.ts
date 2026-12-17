@@ -66,10 +66,20 @@ export async function POST(request: Request) {
 
   for (let idx = 0; idx < rooms.length; idx++) {
     const r = rooms[idx];
+    const requestedMode = input.roomModes?.[r.id] ?? r.category;
+    const effectiveMode: "AC" | "NON_AC" =
+      requestedMode === "NON_AC" && r.allow_ac_switch && r.non_ac_rate_paise
+        ? "NON_AC"
+        : r.category;
+    const effectiveBaseRate =
+      effectiveMode === "NON_AC" && r.non_ac_rate_paise
+        ? r.non_ac_rate_paise
+        : r.base_rate_paise;
     const roomSeasons = (seasonalRates ?? []).filter((s) => s.room_id === r.id);
     const pricing = calculateRoomPricing({
-      baseRatePaise: r.base_rate_paise,
-      weekendRatePaise: r.weekend_rate_paise,
+      baseRatePaise: effectiveBaseRate,
+      weekendRatePaise:
+        effectiveMode === "NON_AC" ? null : r.weekend_rate_paise,
       extraAdultRatePaise: r.extra_adult_rate_paise,
       adults: idx === 0 ? input.adults : 1,
       checkInDate: input.checkInDate,
@@ -83,7 +93,7 @@ export async function POST(request: Request) {
     roomBookingsPayload.push({
       room_id: r.id,
       nightly_rate_paise: Math.round(pricing.roomTotalPaise / pricing.nights),
-      selected_mode: r.category,
+      selected_mode: effectiveMode,
     });
   }
 

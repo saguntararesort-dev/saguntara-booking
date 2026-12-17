@@ -10,6 +10,8 @@ interface RoomOption {
   room_number: string;
   category: "AC" | "NON_AC";
   base_rate_paise: number;
+  allow_ac_switch?: boolean;
+  non_ac_rate_paise?: number | null;
 }
 
 export interface BookedBlockLite {
@@ -29,6 +31,9 @@ export default function WalkInBookingForm({
   const router = useRouter();
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(
     rooms[0]?.id ? [rooms[0].id] : []
+  );
+  const [roomModes, setRoomModes] = useState<Record<string, "AC" | "NON_AC">>(
+    {}
   );
   const [source, setSource] = useState<"WALK_IN" | "PHONE">("WALK_IN");
   const [guestName, setGuestName] = useState("");
@@ -61,7 +66,14 @@ export default function WalkInBookingForm({
   );
   const selectedRoomsRatePaise = rooms
     .filter((r) => selectedRoomIds.includes(r.id))
-    .reduce((sum, r) => sum + r.base_rate_paise, 0);
+    .reduce((sum, r) => {
+      const mode = roomModes[r.id] ?? r.category;
+      const rate =
+        mode === "NON_AC" && r.allow_ac_switch && r.non_ac_rate_paise
+          ? r.non_ac_rate_paise
+          : r.base_rate_paise;
+      return sum + rate;
+    }, 0);
   const estimatedTotalPaise =
     (selectedRoomsRatePaise + extraMattressQty * 50000) * nights;
   const estimatedHalfAdvancePaise = Math.round(estimatedTotalPaise * 0.5);
@@ -86,6 +98,7 @@ export default function WalkInBookingForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           roomIds: selectedRoomIds,
+          roomModes,
           source,
           guestName,
           guestPhone,
@@ -133,11 +146,46 @@ export default function WalkInBookingForm({
         New Walk-In / Phone Booking
       </h2>
 
-      <div className="space-y-1.5">
-        <span className="block text-xs font-medium text-stone-700">
-          Select Room(s) (1 or more rooms under 1 Booking Code)
-        </span>
-        <div className="flex flex-wrap gap-2">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-stone-700">
+            Assign Room(s) for Selected Dates ({selectedRoomIds.length} selected)
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedRoomIds(
+                  rooms
+                    .filter(
+                      (r) =>
+                        !bookedBlocks.some(
+                          (b) =>
+                            b.roomId === r.id &&
+                            b.status !== "CANCELLED" &&
+                            b.status !== "CHECKED_OUT" &&
+                            b.checkInDate < checkOutDate &&
+                            b.checkOutDate > checkInDate
+                        )
+                    )
+                    .map((r) => r.id)
+                )
+              }
+              className="rounded-md border border-stone-300 px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
+            >
+              Select All Available
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedRoomIds([])}
+              className="rounded-md border border-stone-300 px-2.5 py-1 text-[11px] font-semibold text-stone-600 hover:bg-stone-100"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {rooms.map((r) => {
             const isBooked = bookedBlocks.some(
               (b) =>
@@ -148,24 +196,101 @@ export default function WalkInBookingForm({
                 b.checkOutDate > checkInDate
             );
             const checked = selectedRoomIds.includes(r.id) && !isBooked;
+            const activeMode = roomModes[r.id] ?? r.category;
+            const activeRate =
+              activeMode === "NON_AC" &&
+              r.allow_ac_switch &&
+              r.non_ac_rate_paise
+                ? r.non_ac_rate_paise
+                : r.base_rate_paise;
+
             return (
-              <button
+              <div
                 key={r.id}
-                type="button"
-                disabled={isBooked}
-                onClick={() => toggleRoomSelection(r.id)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                onClick={() => {
+                  if (!isBooked) toggleRoomSelection(r.id);
+                }}
+                role="button"
+                tabIndex={isBooked ? -1 : 0}
+                onKeyDown={(e) => {
+                  if (!isBooked && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    toggleRoomSelection(r.id);
+                  }
+                }}
+                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
                   isBooked
-                    ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 line-through"
+                    ? "cursor-not-allowed border-stone-200 bg-stone-100 opacity-60"
                     : checked
-                      ? "border-amber-800 bg-amber-800 text-white"
-                      : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                      ? "cursor-pointer border-2 border-amber-700 bg-amber-50 shadow-xs"
+                      : "cursor-pointer border-stone-200 bg-white hover:border-amber-400"
                 }`}
               >
-                #{r.room_number} {r.name} ({r.category},{" "}
-                {formatInr(r.base_rate_paise)}/nt)
-                {isBooked ? " [Booked]" : ""}
-              </button>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={isBooked}
+                      onChange={() => {}}
+                      className="h-4 w-4 accent-amber-800"
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">
+                        #{r.room_number} {r.name}
+                      </p>
+                      <p className="font-mono text-[11px] font-semibold text-amber-900">
+                        {formatInr(activeRate)}/night
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      isBooked
+                        ? "bg-red-100 text-red-800"
+                        : checked
+                          ? "bg-amber-800 text-white"
+                          : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {isBooked ? "Booked" : checked ? "Assigned" : "Available"}
+                  </span>
+                </div>
+
+                {r.allow_ac_switch && r.non_ac_rate_paise && !isBooked && (
+                  <div
+                    className="mt-2.5 flex gap-1 border-t border-stone-200 pt-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRoomModes((prev) => ({ ...prev, [r.id]: "AC" }))
+                      }
+                      className={`flex-1 rounded-md px-2 py-1 text-[10px] font-bold ${
+                        activeMode === "AC"
+                          ? "bg-sky-700 text-white"
+                          : "bg-stone-100 text-stone-700"
+                      }`}
+                    >
+                      AC ({formatInr(r.base_rate_paise)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRoomModes((prev) => ({ ...prev, [r.id]: "NON_AC" }))
+                      }
+                      className={`flex-1 rounded-md px-2 py-1 text-[10px] font-bold ${
+                        activeMode === "NON_AC"
+                          ? "bg-emerald-700 text-white"
+                          : "bg-stone-100 text-stone-700"
+                      }`}
+                    >
+                      Non-AC ({formatInr(r.non_ac_rate_paise)})
+                    </button>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
