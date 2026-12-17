@@ -6,6 +6,7 @@ import { formatInr } from "@/services/pricing";
 import { parseBulkMenuInput, type ParsedBulkProduct } from "@/services/bulk-import";
 import type { FoodCategory } from "@/types/database";
 import DeleteLockModal from "./DeleteLockModal";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 
 export interface InventoryMenuItem {
   id: string;
@@ -728,10 +729,10 @@ export default function InventoryManager({
               </option>
             ))}
           </select>
-          <input
-            type="date"
+          <DateInputDDMMYYYY
+            ariaLabel="Waste log date"
             value={logDate}
-            onChange={(e) => setLogDate(e.target.value)}
+            onChange={(val) => setLogDate(val)}
             className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs dark:border-stone-700 dark:bg-stone-800"
           />
           <input

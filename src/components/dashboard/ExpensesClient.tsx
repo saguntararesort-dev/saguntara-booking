@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 import type { ExpenseCategory } from "@/types/database";
 
 interface ExpenseRow {
@@ -110,11 +111,11 @@ export default function ExpensesClient({
           onChange={(e) => setAmountRupees(e.target.value)}
           className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
         />
-        <input
-          type="date"
+        <DateInputDDMMYYYY
           required
+          ariaLabel="Expense date"
           value={expenseDate}
-          onChange={(e) => setExpenseDate(e.target.value)}
+          onChange={(val) => setExpenseDate(val)}
           className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
         />
         <button

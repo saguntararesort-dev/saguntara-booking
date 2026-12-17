@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatInr } from "@/services/pricing";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 
 export interface ProfitSummary {
   room_revenue_paise: number;
@@ -167,23 +168,23 @@ export default function ProfitReportClient({
         className="flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
       >
         <label className="text-xs font-medium text-stone-700">
-          Start Date
-          <input
-            type="date"
+          Start Date (DD/MM/YYYY)
+          <DateInputDDMMYYYY
+            ariaLabel="Start Date"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(val) => setStartDate(val)}
             required
-            className="mt-1 block rounded-lg border border-stone-300 px-3 py-2 text-sm"
+            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
         </label>
         <label className="text-xs font-medium text-stone-700">
-          End Date
-          <input
-            type="date"
+          End Date (DD/MM/YYYY)
+          <DateInputDDMMYYYY
+            ariaLabel="End Date"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(val) => setEndDate(val)}
             required
-            className="mt-1 block rounded-lg border border-stone-300 px-3 py-2 text-sm"
+            className="mt-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
         </label>
         <button
