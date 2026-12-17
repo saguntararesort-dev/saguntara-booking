@@ -38,7 +38,24 @@ export default function WalkInBookingForm({
   const [collectHalfAdvance, setCollectHalfAdvance] = useState(true);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
+  const [razorpayLinkMsg, setRazorpayLinkMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Live phone-call stay estimate & 50% advance calculation
+  const nights = Math.max(
+    1,
+    Math.round(
+      (new Date(checkOutDate).getTime() - new Date(checkInDate).getTime()) /
+        86400000
+    ) || 1
+  );
+  const selectedRoomsRatePaise = rooms
+    .filter((r) => selectedRoomIds.includes(r.id))
+    .reduce((sum, r) => sum + r.base_rate_paise, 0);
+  const estimatedTotalPaise =
+    (selectedRoomsRatePaise + extraMattressQty * 50000) * nights;
+  const estimatedHalfAdvancePaise = Math.round(estimatedTotalPaise * 0.5);
 
   function toggleRoomSelection(id: string) {
     setSelectedRoomIds((prev) =>
@@ -81,6 +98,8 @@ export default function WalkInBookingForm({
       if (!res.ok) {
         setStatus(data.error ?? "Failed to create booking");
       } else {
+        setCreatedBookingId(data.booking.id);
+        setRazorpayLinkMsg(null);
         setStatus(
           `Confirmed ${data.booking.source} booking ${data.booking.booking_code} — public calendar blocked.`
         );
@@ -248,14 +267,29 @@ export default function WalkInBookingForm({
           />
         </label>
 
-        <label className="flex items-center gap-2 pt-5 text-xs font-medium text-stone-700">
+        <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-emerald-800">
           <input
             type="checkbox"
             checked={collectHalfAdvance}
             onChange={(e) => setCollectHalfAdvance(e.target.checked)}
           />
-          50% Advance Collected
+          Advance Payment Collected (Direct / Cash / UPI)
         </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+        <span>
+          Stay Estimate ({nights} night{nights > 1 ? "s" : ""},{" "}
+          {selectedRoomIds.length} room{selectedRoomIds.length > 1 ? "s" : ""}):{" "}
+          <strong className="font-mono">{formatInr(estimatedTotalPaise)}</strong>
+        </span>
+        <span>
+          50% Advance:{" "}
+          <strong className="font-mono text-sm">
+            {formatInr(estimatedHalfAdvancePaise)}
+          </strong>{" "}
+          ({collectHalfAdvance ? "Marked Paid" : "Pending Online / Razorpay"})
+        </span>
       </div>
 
       <input
@@ -275,9 +309,45 @@ export default function WalkInBookingForm({
       </button>
 
       {status && (
-        <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-800">
-          {status}
-        </p>
+        <div className="space-y-2 rounded-lg bg-stone-100 p-3 text-sm text-stone-800">
+          <p>{status}</p>
+          {createdBookingId && !collectHalfAdvance && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await fetch(
+                  `/api/dashboard/bookings/${createdBookingId}/bill`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "CREATE_RAZORPAY_ORDER",
+                      items: [],
+                      extraChargesPaise: 0,
+                      discountPaise: 0,
+                    }),
+                  }
+                );
+                const data = await res.json();
+                if (res.ok) {
+                  setRazorpayLinkMsg(
+                    `Razorpay Order ${data.orderId} ready (${formatInr(data.grossAmountPaise)}). Open Make Bill to collect.`
+                  );
+                } else {
+                  setRazorpayLinkMsg(data.error ?? "Failed to create Razorpay order");
+                }
+              }}
+              className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Generate 50% Advance Razorpay Order
+            </button>
+          )}
+          {razorpayLinkMsg && (
+            <p className="text-xs font-semibold text-amber-900">
+              {razorpayLinkMsg}
+            </p>
+          )}
+        </div>
       )}
     </form>
   );

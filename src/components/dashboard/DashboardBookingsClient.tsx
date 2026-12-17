@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatDateDDMMYYYY } from "@/lib/date";
 import { formatInr } from "@/services/pricing";
 import { getOfflineDb, type OfflineBookingRecord } from "@/lib/offline/db";
+import PinDeleteModal from "./PinDeleteModal";
 
 export interface DashboardBookingRow {
   id: string;
@@ -33,8 +35,10 @@ export default function DashboardBookingsClient({
 }: {
   initialBookings: DashboardBookingRow[];
 }) {
+  const router = useRouter();
   const [bookings, setBookings] =
     useState<DashboardBookingRow[]>(initialBookings);
+  const [pinTarget, setPinTarget] = useState<DashboardBookingRow | null>(null);
 
   useEffect(() => {
     setBookings(initialBookings);
@@ -174,16 +178,25 @@ export default function DashboardBookingsClient({
                       {formatInr(b.final_balance_paise)}
                     </td>
                     <td className="px-3 py-3 text-right">
-                      <Link
-                        href={`/dashboard/bookings/${b.id}/bill`}
-                        className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                          b.bill_status === "FINALIZED"
-                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                            : "bg-amber-800 text-white hover:bg-amber-900"
-                        }`}
-                      >
-                        {actionLabel}
-                      </Link>
+                      <div className="flex justify-end gap-1.5">
+                        <Link
+                          href={`/dashboard/bookings/${b.id}/bill`}
+                          className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            b.bill_status === "FINALIZED"
+                              ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                              : "bg-amber-800 text-white hover:bg-amber-900"
+                          }`}
+                        >
+                          {actionLabel}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setPinTarget(b)}
+                          className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -192,6 +205,30 @@ export default function DashboardBookingsClient({
           </tbody>
         </table>
       </div>
+      <PinDeleteModal
+        open={Boolean(pinTarget)}
+        title="Delete Booking / Draft"
+        targetLabel={
+          pinTarget ? `${pinTarget.booking_code} (${pinTarget.guest_name})` : ""
+        }
+        onClose={() => setPinTarget(null)}
+        onConfirm={async ({ pin, reason }) => {
+          if (!pinTarget) return { ok: false, error: "No booking selected" };
+          const res = await fetch(
+            `/api/dashboard/bookings/${pinTarget.id}/bill`,
+            {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pin, reason }),
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) return { ok: false, error: data.error };
+          setBookings((prev) => prev.filter((item) => item.id !== pinTarget.id));
+          router.refresh();
+          return { ok: true };
+        }}
+      />
     </section>
   );
 }

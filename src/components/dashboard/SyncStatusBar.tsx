@@ -75,7 +75,10 @@ export default function SyncStatusBar() {
     window.addEventListener("offline", handleOffline);
     window.addEventListener("saguntara-sync-updated", handleQueueUpdated);
 
-    // Initial background snapshot when online
+    // Initial background snapshot when online + register PWA Service Worker
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
     if (typeof navigator === "undefined" || navigator.onLine) {
       void syncCloud();
     }
