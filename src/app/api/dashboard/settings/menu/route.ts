@@ -74,7 +74,8 @@ export async function POST(request: Request) {
       sub_category: d.subCategory || null,
       prep_time_mins: d.prepTimeMins ?? 0,
       image_url: d.imageUrl || null,
-      show_on_booking_site: d.showOnBookingSite,
+      show_on_booking_site: d.showOnBookingPage ?? d.showOnBookingSite,
+      show_on_booking_page: d.showOnBookingPage ?? d.showOnBookingSite,
       is_available: true,
     })
     .select("*")
@@ -103,9 +104,14 @@ export async function PATCH(request: Request) {
   const d = parsed.data;
   const updates: Database["public"]["Tables"]["food_menu"]["Update"] = {};
   if (typeof d.isAvailable === "boolean") updates.is_available = d.isAvailable;
-  if (typeof d.showOnBookingSite === "boolean") {
+  if (typeof d.showOnBookingPage === "boolean") {
+    updates.show_on_booking_page = d.showOnBookingPage;
+    updates.show_on_booking_site = d.showOnBookingPage;
+  } else if (typeof d.showOnBookingSite === "boolean") {
     updates.show_on_booking_site = d.showOnBookingSite;
+    updates.show_on_booking_page = d.showOnBookingSite;
   }
+  if (d.imageUrl !== undefined) updates.image_url = d.imageUrl || null;
   if (d.itemCode !== undefined) updates.item_code = d.itemCode || null;
   if (d.nameEn !== undefined) updates.name_en = d.nameEn;
   if (d.category !== undefined) updates.category = d.category;

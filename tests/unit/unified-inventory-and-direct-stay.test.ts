@@ -174,4 +174,30 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
     expect(parseDDMMYYYYToISO("31/02/2026")).toBeNull();
     expect(parseDDMMYYYYToISO("12-17-2026")).toBeNull();
   });
+
+  it("validates room capacity, extra bed, visibility, and menu imageUrl fields", () => {
+    const room = createRoomSchema.safeParse({
+      homestayId: validUuid,
+      name: "Room 1",
+      roomNumber: "101",
+      category: "AC",
+      baseRatePaise: 180000,
+      baseCapacity: 2,
+      maxCapacity: 3,
+      extraBedAllowed: true,
+      extraBedRate: 500,
+      showOnBookingPage: true,
+      imageUrl: "https://example.com/room-101.jpg",
+      maxAdults: 3,
+      maxChildren: 2,
+    });
+    expect(room.success).toBe(true);
+
+    const menuPatch = toggleMenuItemSchema.safeParse({
+      menuItemId: validUuid,
+      showOnBookingPage: false,
+      imageUrl: "data:image/webp;base64,UklGRh4AAABXRUJQVlA4",
+    });
+    expect(menuPatch.success).toBe(true);
+  });
 });

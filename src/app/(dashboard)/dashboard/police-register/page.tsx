@@ -8,7 +8,7 @@ export default async function PoliceRegisterPage() {
   const { data } = await supabase
     .from("guest_kyc_police")
     .select(
-      "full_name, age, gender, phone, address, city, state, nationality, id_type, id_number_masked, coming_from, going_to, purpose_of_visit, bookings(booking_code, check_in_date, check_out_date, rooms(room_number))"
+      "full_name, age, gender, phone, address, city, state, nationality, id_type, id_number_masked, id_holder_name, check_in_date, verification_status, name_mismatch_warning, coming_from, going_to, purpose_of_visit, bookings(booking_code, check_in_date, check_out_date, rooms(room_number))"
     )
     .order("created_at", { ascending: false });
 
@@ -26,7 +26,7 @@ export default async function PoliceRegisterPage() {
     return {
       bookingCode: booking?.booking_code ?? "",
       roomNumber: room?.room_number ?? "",
-      checkInDate: booking?.check_in_date ?? "",
+      checkInDate: entry.check_in_date ?? booking?.check_in_date ?? "",
       checkOutDate: booking?.check_out_date ?? "",
       fullName: entry.full_name,
       age: entry.age,
@@ -38,6 +38,9 @@ export default async function PoliceRegisterPage() {
       nationality: entry.nationality,
       idType: entry.id_type,
       idNumberMasked: entry.id_number_masked,
+      idHolderName: entry.id_holder_name ?? entry.full_name,
+      verificationStatus: entry.verification_status ?? "PENDING",
+      nameMismatchWarning: Boolean(entry.name_mismatch_warning),
       comingFrom: entry.coming_from,
       goingTo: entry.going_to,
       purposeOfVisit: entry.purpose_of_visit,

@@ -53,6 +53,9 @@ export interface PoliceRegisterRow {
   nationality: string;
   idType: string;
   idNumberMasked: string;
+  idHolderName?: string | null;
+  verificationStatus?: string;
+  nameMismatchWarning?: boolean;
   comingFrom: string;
   goingTo: string;
   purposeOfVisit: string;

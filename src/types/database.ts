@@ -176,6 +176,11 @@ export type Database = {
           allow_ac_switch: boolean;
           non_ac_rate_paise: number | null;
           extra_adult_rate_paise: number;
+          base_capacity: number;
+          max_capacity: number;
+          extra_bed_allowed: boolean;
+          extra_bed_rate: number;
+          show_on_booking_page: boolean;
           max_adults: number;
           max_children: number;
           amenities: string[];
@@ -210,6 +215,11 @@ export type Database = {
           allow_ac_switch?: boolean;
           non_ac_rate_paise?: number | null;
           extra_adult_rate_paise?: number;
+          base_capacity?: number;
+          max_capacity?: number;
+          extra_bed_allowed?: boolean;
+          extra_bed_rate?: number;
+          show_on_booking_page?: boolean;
           max_adults?: number;
           max_children?: number;
           amenities?: string[];
@@ -244,6 +254,11 @@ export type Database = {
           allow_ac_switch?: boolean;
           non_ac_rate_paise?: number | null;
           extra_adult_rate_paise?: number;
+          base_capacity?: number;
+          max_capacity?: number;
+          extra_bed_allowed?: boolean;
+          extra_bed_rate?: number;
+          show_on_booking_page?: boolean;
           max_adults?: number;
           max_children?: number;
           amenities?: string[];
@@ -493,6 +508,10 @@ export type Database = {
           nationality: string;
           id_type: GuestIdType;
           id_number_masked: string;
+          id_holder_name: string | null;
+          check_in_date: string | null;
+          verification_status: "PENDING" | "VERIFIED" | "FLAGGED";
+          name_mismatch_warning: boolean;
           coming_from: string;
           going_to: string;
           purpose_of_visit: string;
@@ -512,6 +531,10 @@ export type Database = {
           nationality?: string;
           id_type: GuestIdType;
           id_number_masked: string;
+          id_holder_name?: string | null;
+          check_in_date?: string | null;
+          verification_status?: "PENDING" | "VERIFIED" | "FLAGGED";
+          name_mismatch_warning?: boolean;
           coming_from: string;
           going_to: string;
           purpose_of_visit?: string;
@@ -531,6 +554,10 @@ export type Database = {
           nationality?: string;
           id_type?: GuestIdType;
           id_number_masked?: string;
+          id_holder_name?: string | null;
+          check_in_date?: string | null;
+          verification_status?: "PENDING" | "VERIFIED" | "FLAGGED";
+          name_mismatch_warning?: boolean;
           coming_from?: string;
           going_to?: string;
           purpose_of_visit?: string;
@@ -576,6 +603,7 @@ export type Database = {
           prep_time_mins: number;
           image_url: string | null;
           show_on_booking_site: boolean;
+          show_on_booking_page: boolean;
           is_archived: boolean;
           deleted_at: string | null;
           deleted_by: string | null;
@@ -611,6 +639,7 @@ export type Database = {
           prep_time_mins?: number;
           image_url?: string | null;
           show_on_booking_site?: boolean;
+          show_on_booking_page?: boolean;
           is_archived?: boolean;
           deleted_at?: string | null;
           deleted_by?: string | null;
@@ -646,6 +675,7 @@ export type Database = {
           prep_time_mins?: number;
           image_url?: string | null;
           show_on_booking_site?: boolean;
+          show_on_booking_page?: boolean;
           is_archived?: boolean;
           deleted_at?: string | null;
           deleted_by?: string | null;

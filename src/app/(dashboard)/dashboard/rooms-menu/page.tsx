@@ -21,14 +21,14 @@ export default async function RoomsMenuPage({
       supabase
         .from("rooms")
         .select(
-          "id, homestay_id, item_code, name, room_number, category, room_category, default_ac_mode, base_rate_paise, allow_ac_switch, non_ac_rate_paise, extra_adult_rate_paise, max_adults, bed_type, description, search_keywords, is_active"
+          "id, homestay_id, item_code, name, room_number, category, room_category, default_ac_mode, base_rate_paise, allow_ac_switch, non_ac_rate_paise, extra_adult_rate_paise, base_capacity, max_capacity, extra_bed_allowed, extra_bed_rate, show_on_booking_page, image_url, max_adults, bed_type, description, search_keywords, is_active"
         )
         .eq("is_archived", false)
         .order("room_number", { ascending: true }),
       supabase
         .from("food_menu")
         .select(
-          "id, homestay_id, item_code, name_en, category, item_type, cuisine_type, sub_category, unit, pieces_or_portion, price_paise, manual_price_on_bill, is_price_editable, search_keywords, is_available"
+          "id, homestay_id, item_code, name_en, category, item_type, cuisine_type, sub_category, unit, pieces_or_portion, price_paise, manual_price_on_bill, is_price_editable, search_keywords, image_url, show_on_booking_page, is_available"
         )
         .eq("is_archived", false)
         .order("name_en", { ascending: true }),

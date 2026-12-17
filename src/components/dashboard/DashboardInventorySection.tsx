@@ -22,6 +22,12 @@ export interface DashboardRoomItem {
   allow_ac_switch: boolean;
   non_ac_rate_paise: number | null;
   extra_adult_rate_paise: number;
+  base_capacity?: number;
+  max_capacity?: number;
+  extra_bed_allowed?: boolean;
+  extra_bed_rate?: number;
+  show_on_booking_page?: boolean;
+  image_url?: string | null;
   max_adults: number;
   bed_type: "KING" | "QUEEN" | "TWIN" | "EXTRA_MATTRESS";
   description: string | null;
@@ -60,6 +66,8 @@ export interface DashboardMenuItem {
   manual_price_on_bill: boolean;
   is_price_editable: boolean;
   search_keywords: string | null;
+  image_url?: string | null;
+  show_on_booking_page?: boolean;
   is_available: boolean;
 }
 
@@ -124,6 +132,12 @@ export default function DashboardInventorySection({
     "KING" | "QUEEN" | "TWIN" | "EXTRA_MATTRESS"
   >("QUEEN");
   const [formBedNote, setFormBedNote] = useState("1 Double Bed");
+  const [formBaseCapacity, setFormBaseCapacity] = useState("2");
+  const [formMaxCapacity, setFormMaxCapacity] = useState("3");
+  const [formExtraBedAllowed, setFormExtraBedAllowed] = useState(true);
+  const [formExtraBedRate, setFormExtraBedRate] = useState("500");
+  const [formShowOnBookingPage, setFormShowOnBookingPage] = useState(true);
+  const [formImageUrl, setFormImageUrl] = useState("");
 
   // Food / Beverage Drawer fields
   const [formDietType, setFormDietType] = useState<DietType>("VEG");
@@ -228,6 +242,12 @@ export default function DashboardInventorySection({
     setFormExtraGuestRate("500");
     setFormBedType("QUEEN");
     setFormBedNote("1 Double Bed");
+    setFormBaseCapacity("2");
+    setFormMaxCapacity("3");
+    setFormExtraBedAllowed(true);
+    setFormExtraBedRate("500");
+    setFormShowOnBookingPage(cat !== "BEVERAGE");
+    setFormImageUrl("");
     setFormDietType(cat === "BEVERAGE" ? "BEVERAGE" : "VEG");
     setFormSubCategory(cat === "BEVERAGE" ? "Drinks" : "Thali");
     setFormUnit(cat === "BEVERAGE" ? "BOTTLE" : "PLATE");
@@ -278,6 +298,12 @@ export default function DashboardInventorySection({
     );
     setFormBedType(r.bed_type ?? "QUEEN");
     setFormBedNote(r.description ?? "1 Double Bed");
+    setFormBaseCapacity(String(r.base_capacity ?? 2));
+    setFormMaxCapacity(String(r.max_capacity ?? r.max_adults ?? 3));
+    setFormExtraBedAllowed(r.extra_bed_allowed ?? true);
+    setFormExtraBedRate(String(r.extra_bed_rate ?? 500));
+    setFormShowOnBookingPage(r.show_on_booking_page ?? true);
+    setFormImageUrl(r.image_url ?? "");
     setDrawerOpen(true);
   }
 
@@ -315,6 +341,8 @@ export default function DashboardInventorySection({
     setFormPortion(m.pieces_or_portion ?? "");
     setFormBasePrice(String(Math.round(m.price_paise / 100)));
     setFormManualPrice(m.manual_price_on_bill);
+    setFormShowOnBookingPage(m.show_on_booking_page ?? true);
+    setFormImageUrl(m.image_url ?? "");
     setDrawerOpen(true);
   }
 
@@ -368,6 +396,12 @@ export default function DashboardInventorySection({
             0,
             Math.round((Number(formExtraGuestRate) || 0) * 100)
           ),
+          baseCapacity: Math.max(1, Number(formBaseCapacity) || 2),
+          maxCapacity: Math.max(1, Number(formMaxCapacity) || 3),
+          extraBedAllowed: formExtraBedAllowed,
+          extraBedRate: Math.max(0, Number(formExtraBedRate) || 0),
+          showOnBookingPage: formShowOnBookingPage,
+          imageUrl: formImageUrl.trim() || null,
           bedType: formBedType,
           description: formBedNote.trim() || undefined,
           searchKeywords: formKeywords.trim() || undefined,
@@ -422,6 +456,9 @@ export default function DashboardInventorySection({
                 : Math.max(0, Math.round((Number(formBasePrice) || 0) * 100)),
               manualPriceOnBill: formManualPrice || Number(formBasePrice) === 0,
               searchKeywords: formKeywords.trim() || null,
+              showOnBookingPage: formShowOnBookingPage,
+              showOnBookingSite: formShowOnBookingPage,
+              imageUrl: formImageUrl.trim() || null,
             }
           : {
               homestayId,
@@ -441,7 +478,9 @@ export default function DashboardInventorySection({
               manualPriceOnBill: formManualPrice || Number(formBasePrice) === 0,
               isPriceEditable: true,
               searchKeywords: formKeywords.trim() || undefined,
-              showOnBookingSite: drawerCat === "FOOD",
+              showOnBookingSite: formShowOnBookingPage,
+              showOnBookingPage: formShowOnBookingPage,
+              imageUrl: formImageUrl.trim() || undefined,
             };
 
         const res = await fetch("/api/dashboard/settings/menu", {
@@ -1310,6 +1349,54 @@ export default function DashboardInventorySection({
                       className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
                     />
                   </label>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Base Capacity
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={formBaseCapacity}
+                        onChange={(e) => setFormBaseCapacity(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Max Capacity
+                      <input
+                        type="number"
+                        min={1}
+                        max={12}
+                        value={formMaxCapacity}
+                        onChange={(e) => setFormMaxCapacity(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="flex items-center gap-2 pt-4 text-xs font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
+                      <input
+                        type="checkbox"
+                        checked={formExtraBedAllowed}
+                        onChange={(e) => setFormExtraBedAllowed(e.target.checked)}
+                        className="rounded"
+                      />
+                      Extra Bed Allowed
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Extra Bed Rate (₹)
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={!formExtraBedAllowed}
+                        value={formExtraBedRate}
+                        onChange={(e) => setFormExtraBedRate(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs disabled:opacity-50 dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1457,6 +1544,48 @@ export default function DashboardInventorySection({
                   className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
                 />
               </label>
+
+              {/* Public Booking Visibility & Photo Upload */}
+              <div className="space-y-2.5 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] p-3 dark:border-[#292524] dark:bg-[#141210]">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
+                  <input
+                    type="checkbox"
+                    checked={formShowOnBookingPage}
+                    onChange={(e) => setFormShowOnBookingPage(e.target.checked)}
+                    className="rounded"
+                  />
+                  Show on Public Booking Page
+                </label>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                    Photo URL or Upload Image
+                  </span>
+                  <input
+                    type="text"
+                    value={formImageUrl}
+                    onChange={(e) => setFormImageUrl(e.target.value)}
+                    placeholder="https://... or choose an image file below"
+                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs dark:border-[#292524] dark:bg-[#1C1917]"
+                  />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") {
+                          setFormImageUrl(reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                    className="block w-full text-[11px] text-stone-600 file:mr-2 file:rounded-md file:border-0 file:bg-amber-100 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-amber-900"
+                  />
+                </div>
+              </div>
 
               <div className="flex justify-end gap-2 border-t border-[#E7E5E4] pt-4 dark:border-[#292524]">
                 <button
