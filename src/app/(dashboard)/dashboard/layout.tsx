@@ -40,7 +40,7 @@ export default async function DashboardLayout({
       supabase
         .from("rooms")
         .select(
-          "id, name, room_number, category, base_rate_paise, allow_ac_switch, non_ac_rate_paise"
+          "id, name, room_number, category, room_category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, base_capacity, max_capacity, extra_bed_allowed, extra_bed_rate"
         )
         .eq("is_active", true)
         .eq("is_archived", false)

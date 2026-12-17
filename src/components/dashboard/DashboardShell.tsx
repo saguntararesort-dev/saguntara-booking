@@ -28,9 +28,14 @@ export interface ShellRoomOption {
   name: string;
   room_number: string;
   category: "AC" | "NON_AC";
+  room_category?: "Standard" | "Deluxe" | "Family" | "Cottage";
   base_rate_paise: number;
   allow_ac_switch?: boolean;
   non_ac_rate_paise?: number | null;
+  base_capacity?: number;
+  max_capacity?: number;
+  extra_bed_allowed?: boolean;
+  extra_bed_rate?: number;
 }
 
 export interface ShellQuickSearchItem {
@@ -503,29 +508,32 @@ export default function DashboardShell({
         </div>
       </div>
 
-      {/* Global + New Booking Slide-Over Drawer */}
+      {/* Global + New Booking Centered Modal Dialog */}
       {bookingDrawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/50 print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 print:hidden"
           onClick={() => setBookingDrawerOpen(false)}
         >
-          <aside
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Add New Booking"
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-xl flex-col overflow-y-auto bg-white p-6 shadow-2xl dark:bg-[#1C1917]"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-[#E7E5E4] bg-white p-6 shadow-2xl dark:border-[#292524] dark:bg-[#1C1917]"
           >
             <div className="mb-4 flex items-center justify-between border-b border-[#E7E5E4] pb-3 dark:border-[#292524]">
               <div>
                 <h2 className="font-headline text-lg font-bold text-[#1C1917] dark:text-[#F5F5F4]">
-                  New Walk-In / Advance Booking
+                  Add New Booking
                 </h2>
                 <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                  Assign rooms, toggle AC/Non-AC, and lock the calendar immediately.
+                  2-step quick reservation: Guest &amp; Dates &rarr; Available Rooms &amp; Payment.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setBookingDrawerOpen(false)}
-                aria-label="Close booking drawer"
+                aria-label="Close booking modal"
                 className="rounded-lg border border-stone-200 p-1.5 text-stone-600 hover:bg-stone-100 dark:border-[#292524] dark:text-[#A8A29E]"
               >
                 <X className="h-4 w-4" />
@@ -537,7 +545,7 @@ export default function DashboardShell({
               bookedBlocks={bookedBlocks}
               compactDrawer
             />
-          </aside>
+          </div>
         </div>
       )}
     </div>
