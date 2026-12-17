@@ -35,6 +35,7 @@ interface Props {
   initialMenu: OfflineMenuRecord[];
   gstEnabled?: boolean;
   gstin?: string | null;
+  defaultCookingRatePaise?: number;
   isOwner?: boolean;
 }
 
@@ -45,6 +46,7 @@ export default function BookingPosClient({
   initialMenu,
   gstEnabled = false,
   gstin = null,
+  defaultCookingRatePaise = 25000,
   isOwner = false,
 }: Props) {
   const router = useRouter();
@@ -80,7 +82,9 @@ export default function BookingPosClient({
   );
   const [cookItemName, setCookItemName] = useState("Guest Fish Cooking");
   const [cookWeightKg, setCookWeightKg] = useState("1.5");
-  const [cookRateRupees, setCookRateRupees] = useState("250");
+  const [cookRateRupees, setCookRateRupees] = useState(
+    String(defaultCookingRatePaise / 100)
+  );
 
   // Track online/offline & hydrate from IndexedDB if offline or draft is newer
   useEffect(() => {
@@ -341,8 +345,6 @@ export default function BookingPosClient({
     bookingId,
     discountPaise,
     extraChargesPaise,
-    gstEnabled,
-    gstin,
     items,
     persistDraftLocally,
     router,
@@ -416,8 +418,6 @@ export default function BookingPosClient({
     bookingId,
     discountPaise,
     extraChargesPaise,
-    gstEnabled,
-    gstin,
     items,
     persistDraftLocally,
     router,

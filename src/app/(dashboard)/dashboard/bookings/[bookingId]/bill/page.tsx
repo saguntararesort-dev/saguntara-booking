@@ -28,7 +28,7 @@ export default async function BookingBillPage({
   ] = await Promise.all([
     supabase
       .from("homestays")
-      .select("gst_enabled, gstin")
+      .select("gst_enabled, gstin, per_kg_cooking_rate_paise")
       .limit(1)
       .maybeSingle(),
     supabase
@@ -121,6 +121,7 @@ export default async function BookingBillPage({
       initialMenu={initialMenu}
       gstEnabled={homestay?.gst_enabled ?? false}
       gstin={homestay?.gstin ?? null}
+      defaultCookingRatePaise={homestay?.per_kg_cooking_rate_paise ?? 25000}
       isOwner={isOwner}
     />
   );
