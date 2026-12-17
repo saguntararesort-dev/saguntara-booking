@@ -7,6 +7,7 @@ export const walkInBookingSchema = z
   .object({
     roomId: z.string().uuid("Invalid room ID").optional(),
     roomIds: z.array(z.string().uuid("Invalid room ID")).min(1).optional(),
+    roomModes: z.record(z.string().uuid(), z.enum(["AC", "NON_AC"])).optional(),
     checkInDate: z.string().regex(isoDateRegex),
     checkOutDate: z.string().regex(isoDateRegex),
     adults: z.number().int().min(1).max(30),
