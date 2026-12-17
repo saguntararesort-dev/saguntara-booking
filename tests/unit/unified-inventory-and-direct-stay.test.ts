@@ -135,4 +135,34 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
     });
     expect(archiveDel.success).toBe(true);
   });
+
+  it("validates 3-way paymentAction options in walkInBookingSchema", () => {
+    const razorpayLink = walkInBookingSchema.safeParse({
+      roomIds: [validUuid],
+      checkInDate: "2026-12-17",
+      checkOutDate: "2026-12-19",
+      adults: 2,
+      children: 0,
+      guestName: "Meera Joshi",
+      guestPhone: "9876543210",
+      source: "PHONE",
+      paymentAction: "RAZORPAY_LINK",
+    });
+    expect(razorpayLink.success).toBe(true);
+
+    const paidNow = walkInBookingSchema.safeParse({
+      roomIds: [validUuid],
+      checkInDate: "2026-12-17",
+      checkOutDate: "2026-12-19",
+      adults: 2,
+      children: 0,
+      guestName: "Meera Joshi",
+      guestPhone: "9876543210",
+      source: "WALK_IN",
+      paymentAction: "PAID_NOW",
+      manualPaymentMode: "UPI_QR",
+      manualAdvancePaise: 180000,
+    });
+    expect(paidNow.success).toBe(true);
+  });
 });

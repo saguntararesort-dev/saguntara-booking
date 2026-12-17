@@ -6,7 +6,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 describe("POST /api/webhooks/razorpay", () => {
-  it("returns 400 when x-razorpay-signature is invalid", async () => {
+  it("returns 401 when x-razorpay-signature is invalid", async () => {
     process.env.RAZORPAY_WEBHOOK_SECRET = "super_secret_key";
 
     const req = new Request("http://localhost:3000/api/webhooks/razorpay", {
@@ -19,12 +19,12 @@ describe("POST /api/webhooks/razorpay", () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(401);
     const json = await res.json();
     expect(json.error).toMatch(/Invalid Razorpay webhook signature/i);
   });
 
-  it("returns 400 when x-razorpay-signature header is missing", async () => {
+  it("returns 401 when x-razorpay-signature header is missing", async () => {
     process.env.RAZORPAY_WEBHOOK_SECRET = "super_secret_key";
 
     const req = new Request("http://localhost:3000/api/webhooks/razorpay", {
@@ -34,6 +34,6 @@ describe("POST /api/webhooks/razorpay", () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(401);
   });
 });

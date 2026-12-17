@@ -833,12 +833,17 @@ export type Database = {
           booking_id: string;
           payment_type: "ADVANCE" | "BALANCE" | "REFUND" | "ADJUSTMENT";
           mode: "CASH" | "RAZORPAY_ONLINE" | "UPI_QR";
+          status: "CREATED" | "CAPTURED" | "FAILED" | "REFUNDED";
           base_amount_paise: number;
           convenience_fee_paise: number;
           gross_amount_paise: number;
           razorpay_order_id: string | null;
           razorpay_payment_id: string | null;
+          razorpay_payment_link_id: string | null;
           razorpay_refund_id: string | null;
+          webhook_event_id: string | null;
+          utr_reference: string | null;
+          verified_at: string | null;
           notes: string | null;
           recorded_by: string | null;
           idempotency_key: string | null;
@@ -849,12 +854,17 @@ export type Database = {
           booking_id: string;
           payment_type: "ADVANCE" | "BALANCE" | "REFUND" | "ADJUSTMENT";
           mode: "CASH" | "RAZORPAY_ONLINE" | "UPI_QR";
+          status?: "CREATED" | "CAPTURED" | "FAILED" | "REFUNDED";
           base_amount_paise: number;
           convenience_fee_paise?: number;
           gross_amount_paise: number;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
+          razorpay_payment_link_id?: string | null;
           razorpay_refund_id?: string | null;
+          webhook_event_id?: string | null;
+          utr_reference?: string | null;
+          verified_at?: string | null;
           notes?: string | null;
           recorded_by?: string | null;
           idempotency_key?: string | null;
@@ -865,12 +875,17 @@ export type Database = {
           booking_id?: string;
           payment_type?: "ADVANCE" | "BALANCE" | "REFUND" | "ADJUSTMENT";
           mode?: "CASH" | "RAZORPAY_ONLINE" | "UPI_QR";
+          status?: "CREATED" | "CAPTURED" | "FAILED" | "REFUNDED";
           base_amount_paise?: number;
           convenience_fee_paise?: number;
           gross_amount_paise?: number;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
+          razorpay_payment_link_id?: string | null;
           razorpay_refund_id?: string | null;
+          webhook_event_id?: string | null;
+          utr_reference?: string | null;
+          verified_at?: string | null;
           notes?: string | null;
           recorded_by?: string | null;
           idempotency_key?: string | null;
@@ -1211,6 +1226,17 @@ export type Database = {
           total_expenses_paise: number;
           net_profit_paise: number;
         }[];
+      };
+      confirm_razorpay_payment_atomic: {
+        Args: {
+          p_booking_id: string;
+          p_amount_paise: number;
+          p_razorpay_order_id: string | null;
+          p_razorpay_payment_id: string | null;
+          p_razorpay_link_id: string | null;
+          p_webhook_event_id: string | null;
+        };
+        Returns: Json;
       };
     };
     Enums: {

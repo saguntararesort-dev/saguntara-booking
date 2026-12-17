@@ -84,3 +84,52 @@ export async function createRazorpayRefund(params: {
     status: refund.status ?? "pending",
   };
 }
+
+export async function createRazorpayPaymentLink(params: {
+  amountPaise: number;
+  description: string;
+  customerName: string;
+  customerPhone: string;
+  referenceId: string;
+  notes?: Record<string, string>;
+}): Promise<{ id: string; shortUrl: string; amount: number }> {
+  const keyId =
+    process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+  if (!keyId || !keySecret) {
+    throw new Error("Missing Razorpay API credentials");
+  }
+
+  const client = new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret,
+  });
+
+  const cleanPhone = params.customerPhone.replace(/[^0-9]/g, "");
+  const formattedPhone =
+    cleanPhone.length === 10 ? `+91${cleanPhone}` : `+${cleanPhone}`;
+
+  const link = await client.paymentLink.create({
+    amount: params.amountPaise,
+    currency: "INR",
+    accept_partial: false,
+    description: params.description,
+    reference_id: params.referenceId,
+    customer: {
+      name: params.customerName,
+      contact: formattedPhone,
+    },
+    notify: {
+      sms: false,
+      email: false,
+    },
+    notes: params.notes,
+  });
+
+  return {
+    id: link.id,
+    shortUrl: link.short_url,
+    amount: Number(link.amount),
+  };
+}
