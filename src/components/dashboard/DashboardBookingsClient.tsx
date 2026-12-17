@@ -193,6 +193,31 @@ export default function DashboardBookingsClient({
         </span>
       </div>
 
+      {/* Quick Status Tabs */}
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(
+          [
+            ["ALL", "All"],
+            ["PENDING_PAYMENT", "Pending Advance"],
+            ["CONFIRMED", "Confirmed"],
+            ["CHECKED_IN", "Checked-In"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setStatusFilter(key)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              statusFilter === key
+                ? "bg-[#92400E] text-white dark:bg-[#F59E0B] dark:text-[#291300]"
+                : "bg-[#F5F5F4] text-[#57534E] hover:bg-[#E7E5E4] dark:bg-[#292524] dark:text-[#A8A29E]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Instant Search & Filters */}
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <input

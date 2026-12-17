@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Settings } from "lucide-react";
 import {
   buildFoodAutoFill,
   buildRoomAutoFill,
@@ -78,16 +79,24 @@ export default function DashboardInventorySection({
   homestayId,
   rooms,
   menuItems,
+  initialTab = "ALL",
 }: {
   homestayId: string;
   rooms: DashboardRoomItem[];
   menuItems: DashboardMenuItem[];
+  initialTab?: FilterTab;
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
+  const [activeTab, setActiveTab] = useState<FilterTab>(initialTab);
+  const [sectionPrefsOpen, setSectionPrefsOpen] = useState(false);
+  const [showInactive, setShowInactive] = useState(true);
   const [search, setSearch] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Slide-over Drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -523,20 +532,23 @@ export default function DashboardInventorySection({
   const filteredRooms = useMemo(() => {
     if (activeTab !== "ALL" && activeTab !== "ROOM") return [];
     const q = search.trim().toLowerCase();
-    if (!q) return rooms;
-    return rooms.filter(
-      (r) =>
+    return rooms.filter((r) => {
+      if (!showInactive && !r.is_active) return false;
+      if (!q) return true;
+      return (
         r.name.toLowerCase().includes(q) ||
         r.room_number.toLowerCase().includes(q) ||
         (r.item_code ?? "").toLowerCase().includes(q) ||
         (r.search_keywords ?? "").toLowerCase().includes(q)
-    );
-  }, [rooms, activeTab, search]);
+      );
+    });
+  }, [rooms, activeTab, search, showInactive]);
 
   const filteredMenu = useMemo(() => {
     if (activeTab === "ROOM") return [];
     const q = search.trim().toLowerCase();
     return menuItems.filter((m) => {
+      if (!showInactive && !m.is_available) return false;
       const cat = classifyMenuItem(m);
       if (activeTab !== "ALL" && cat !== activeTab) return false;
       if (!q) return true;
@@ -548,7 +560,7 @@ export default function DashboardInventorySection({
         (m.sub_category ?? "").toLowerCase().includes(q)
       );
     });
-  }, [menuItems, activeTab, search]);
+  }, [menuItems, activeTab, search, showInactive]);
 
   async function saveRoomInline(r: DashboardRoomItem) {
     const edit = roomEdits[r.id];
@@ -640,23 +652,56 @@ export default function DashboardInventorySection({
             Inline edit rates/status or use the Slide-Over Drawer for full Edit, Duplicate &amp; Safe Delete.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            openCreateDrawer(
-              activeTab === "ROOM"
-                ? "ROOM"
-                : activeTab === "BEVERAGE"
-                  ? "BEVERAGE"
-                  : activeTab === "ADDON"
-                    ? "ADDON"
-                    : "FOOD"
-            )
-          }
-          className="rounded-lg bg-[#92400E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#B45309] dark:bg-[#F59E0B] dark:text-[#291300]"
-        >
-          + Add Room / Item
-        </button>
+        <div className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSectionPrefsOpen((prev) => !prev)}
+            aria-label="Catalog section settings"
+            title="Catalog settings & SKU defaults"
+            className="rounded-lg border border-stone-200 p-2 text-stone-600 hover:bg-stone-100 dark:border-[#292524] dark:text-[#A8A29E] dark:hover:bg-[#292524]"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+
+          {sectionPrefsOpen && (
+            <div className="absolute right-0 top-11 z-20 w-64 space-y-2 rounded-xl border border-stone-200 bg-white p-3.5 shadow-xl dark:border-[#292524] dark:bg-[#1C1917]">
+              <p className="text-[11px] font-bold uppercase text-stone-500">
+                Catalog Preferences
+              </p>
+              <label className="flex items-center gap-2 text-xs text-stone-700 dark:text-[#F5F5F4]">
+                <input
+                  type="checkbox"
+                  checked={showInactive}
+                  onChange={(e) => setShowInactive(e.target.checked)}
+                />
+                Show Inactive / Disabled Items
+              </label>
+              <div className="border-t border-stone-100 pt-2 text-[11px] text-stone-500 dark:border-[#292524]">
+                <strong>Auto-SKU Prefixes:</strong>{" "}
+                <code>RM-</code> Rooms, <code>FD-</code> Food, <code>BV-</code>{" "}
+                Beverages, <code>AD-</code> Add-ons.
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              openCreateDrawer(
+                activeTab === "ROOM"
+                  ? "ROOM"
+                  : activeTab === "BEVERAGE"
+                    ? "BEVERAGE"
+                    : activeTab === "ADDON"
+                      ? "ADDON"
+                      : "FOOD"
+              )
+            }
+            className="rounded-lg bg-[#92400E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#B45309] dark:bg-[#F59E0B] dark:text-[#291300]"
+          >
+            + Add Room / Item
+          </button>
+        </div>
       </div>
 
       {toast && (

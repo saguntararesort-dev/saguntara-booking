@@ -24,9 +24,11 @@ export interface BookedBlockLite {
 export default function WalkInBookingForm({
   rooms,
   bookedBlocks = [],
+  compactDrawer = false,
 }: {
   rooms: RoomOption[];
   bookedBlocks?: BookedBlockLite[];
+  compactDrawer?: boolean;
 }) {
   const router = useRouter();
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(
@@ -52,6 +54,7 @@ export default function WalkInBookingForm({
   const [securityDepositRupees, setSecurityDepositRupees] = useState("0");
   const [collectHalfAdvance, setCollectHalfAdvance] = useState(true);
   const [notes, setNotes] = useState("");
+  const [showOptional, setShowOptional] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
   const [razorpayLinkMsg, setRazorpayLinkMsg] = useState<string | null>(null);
@@ -142,11 +145,17 @@ export default function WalkInBookingForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+      className={
+        compactDrawer
+          ? "space-y-4"
+          : "space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+      }
     >
-      <h2 className="text-lg font-semibold text-stone-900">
-        New Walk-In / Phone Booking
-      </h2>
+      {!compactDrawer && (
+        <h2 className="text-lg font-semibold text-stone-900">
+          New Walk-In / Phone Booking
+        </h2>
+      )}
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -374,38 +383,6 @@ export default function WalkInBookingForm({
         </label>
 
         <label className="text-xs font-medium text-stone-700">
-          Extra Mattress Qty (₹500/nt)
-          <input
-            type="number"
-            min={0}
-            max={10}
-            value={extraMattressQty}
-            onChange={(e) => setExtraMattressQty(Number(e.target.value))}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Security Deposit (INR)
-          <input
-            type="number"
-            min={0}
-            value={securityDepositRupees}
-            onChange={(e) => setSecurityDepositRupees(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="flex items-center gap-2 pt-5 text-xs font-medium text-stone-700">
-          <input
-            type="checkbox"
-            checked={driverStayIncluded}
-            onChange={(e) => setDriverStayIncluded(e.target.checked)}
-          />
-          Driver Stay Included
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
           Adults
           <input
             type="number"
@@ -445,6 +422,64 @@ export default function WalkInBookingForm({
         )}
       </div>
 
+      {/* Progressive Disclosure: Optional Details Accordion */}
+      <div className="rounded-xl border border-stone-200 bg-stone-50/70 dark:border-[#292524] dark:bg-[#141210]">
+        <button
+          type="button"
+          onClick={() => setShowOptional((prev) => !prev)}
+          className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-stone-700 dark:text-[#A8A29E]"
+        >
+          <span>Optional Details ({showOptional ? "−" : "+"})</span>
+          <span className="text-[11px] font-normal text-stone-500">
+            Extra Mattress, Security Deposit, Driver Stay, Notes
+          </span>
+        </button>
+
+        {showOptional && (
+          <div className="grid grid-cols-1 gap-3 border-t border-stone-200 p-3.5 sm:grid-cols-2 dark:border-[#292524]">
+            <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Extra Mattress Qty (₹500/nt)
+              <input
+                type="number"
+                min={0}
+                max={10}
+                value={extraMattressQty}
+                onChange={(e) => setExtraMattressQty(Number(e.target.value))}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Security Deposit (INR)
+              <input
+                type="number"
+                min={0}
+                value={securityDepositRupees}
+                onChange={(e) => setSecurityDepositRupees(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-[#A8A29E] sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={driverStayIncluded}
+                onChange={(e) => setDriverStayIncluded(e.target.checked)}
+              />
+              Driver Stay Included
+            </label>
+
+            <input
+              type="text"
+              placeholder="Notes (optional)"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2"
+            />
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
         <span>
           Stay Estimate ({nights} night{nights > 1 ? "s" : ""},{" "}
@@ -467,14 +502,6 @@ export default function WalkInBookingForm({
           )}
         </span>
       </div>
-
-      <input
-        type="text"
-        placeholder="Notes (optional)"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-      />
 
       <button
         type="submit"
