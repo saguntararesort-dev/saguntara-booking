@@ -101,15 +101,30 @@ export async function POST(request: Request) {
   const extraMattressTotalPaise = input.extraMattressQty * 50000 * nights;
   combinedRoomTotalPaise += extraMattressTotalPaise;
 
-  const isDirectWalkIn = input.bookingType === "DIRECT_WALK_IN";
+  const isDirectWalkIn =
+    input.paymentAction === "WALK_IN_DIRECT" ||
+    input.bookingType === "DIRECT_WALK_IN";
+  const isRazorpayLink = input.paymentAction === "RAZORPAY_LINK";
+  const isPaidNow = input.paymentAction === "PAID_NOW";
+
   const advanceAmountPaise = Math.round(combinedRoomTotalPaise * 0.5);
-  const advancePaidPaise =
-    !isDirectWalkIn && input.collectHalfAdvance ? advanceAmountPaise : 0;
+  const advancePaidPaise = isDirectWalkIn || isRazorpayLink
+    ? 0
+    : isPaidNow
+      ? Math.min(
+          combinedRoomTotalPaise,
+          Math.max(0, input.manualAdvancePaise ?? advanceAmountPaise)
+        )
+      : input.collectHalfAdvance
+        ? advanceAmountPaise
+        : 0;
   const bookingStatus = isDirectWalkIn
     ? "CHECKED_IN"
-    : input.collectHalfAdvance
-      ? "CONFIRMED"
-      : "PENDING_PAYMENT";
+    : isRazorpayLink
+      ? "PENDING_PAYMENT"
+      : isPaidNow || input.collectHalfAdvance
+        ? "CONFIRMED"
+        : "PENDING_PAYMENT";
   const finalBalancePaise = Math.max(
     0,
     combinedRoomTotalPaise - advancePaidPaise
@@ -187,6 +202,21 @@ export async function POST(request: Request) {
       },
       { status: brError.code === "23P01" ? 409 : 500 }
     );
+  }
+
+  if (advancePaidPaise > 0) {
+    await serviceClient.from("payments").insert({
+      booking_id: booking.id,
+      payment_type: "ADVANCE",
+      mode: input.manualPaymentMode ?? "UPI_QR",
+      status: "CAPTURED",
+      base_amount_paise: advancePaidPaise,
+      convenience_fee_paise: 0,
+      gross_amount_paise: advancePaidPaise,
+      verified_at: new Date().toISOString(),
+      recorded_by: auth.userId,
+      notes: "Collected at walk-in/phone booking desk",
+    });
   }
 
   return NextResponse.json({ booking }, { status: 201 });

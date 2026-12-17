@@ -28,6 +28,9 @@ export const walkInBookingSchema = z
     guestEmail: z.string().trim().email().optional().or(z.literal("")),
     source: z.enum(["WALK_IN", "PHONE"]),
     bookingType: z.enum(["ADVANCE", "DIRECT_WALK_IN"]).default("ADVANCE"),
+    paymentAction: z.enum(["RAZORPAY_LINK", "PAID_NOW", "WALK_IN_DIRECT"]).optional(),
+    manualPaymentMode: z.enum(["UPI_QR", "CASH"]).optional(),
+    manualAdvancePaise: z.number().int().min(0).max(10000000).optional(),
     collectHalfAdvance: z.boolean().default(true),
     notes: z
       .string()

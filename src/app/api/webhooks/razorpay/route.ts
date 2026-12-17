@@ -18,6 +18,14 @@ interface RazorpayWebhookPayload {
         notes?: Record<string, string>;
       };
     };
+    payment_link?: {
+      entity?: {
+        id?: string;
+        amount_paid?: number;
+        reference_id?: string;
+        notes?: Record<string, string>;
+      };
+    };
     refund?: {
       entity?: {
         id?: string;
@@ -50,7 +58,7 @@ export async function POST(request: Request) {
   if (!isValid) {
     return NextResponse.json(
       { error: "Invalid Razorpay webhook signature" },
-      { status: 400 }
+      { status: 401 }
     );
   }
 
@@ -127,6 +135,68 @@ export async function POST(request: Request) {
       });
     }
     return NextResponse.json({ received: true, refundSynced: true });
+  }
+
+  if (eventData.event === "payment_link.paid") {
+    const linkEntity = eventData.payload?.payment_link?.entity;
+    const paymentEntity = eventData.payload?.payment?.entity;
+    const linkId = linkEntity?.id ?? null;
+    const paymentId = paymentEntity?.id ?? null;
+    const orderId = paymentEntity?.order_id ?? null;
+    const bookingIdFromNotes = linkEntity?.notes?.booking_id ?? null;
+    const amountPaise =
+      linkEntity?.amount_paid ?? paymentEntity?.amount ?? 0;
+
+    if (!bookingIdFromNotes && !linkId) {
+      return NextResponse.json(
+        { error: "Missing payment link reference" },
+        { status: 400 }
+      );
+    }
+
+    let resolvedBookingId = bookingIdFromNotes;
+    if (!resolvedBookingId && linkId) {
+      const { data: existingPay } = await serviceClient
+        .from("payments")
+        .select("booking_id")
+        .eq("razorpay_payment_link_id", linkId)
+        .maybeSingle();
+      resolvedBookingId = existingPay?.booking_id ?? null;
+    }
+
+    if (!resolvedBookingId) {
+      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    }
+
+    const { data: rpcResult, error: rpcError } = await serviceClient.rpc(
+      "confirm_razorpay_payment_atomic",
+      {
+        p_booking_id: resolvedBookingId,
+        p_amount_paise: amountPaise,
+        p_razorpay_order_id: orderId,
+        p_razorpay_payment_id: paymentId,
+        p_razorpay_link_id: linkId,
+        p_webhook_event_id: eventId,
+      }
+    );
+
+    if (rpcError) {
+      return NextResponse.json({ error: rpcError.message }, { status: 500 });
+    }
+
+    if (eventId) {
+      await serviceClient.from("webhook_events").insert({
+        event_id: eventId,
+        event_type: eventData.event,
+        payload: eventData as unknown as Json,
+      });
+    }
+
+    return NextResponse.json({
+      received: true,
+      paymentLinkConfirmed: true,
+      result: rpcResult,
+    });
   }
 
   if (

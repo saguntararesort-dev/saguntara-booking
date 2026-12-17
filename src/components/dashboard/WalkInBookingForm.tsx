@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
+import { formatDateDDMMYYYY } from "@/lib/date";
 
 interface RoomOption {
   id: string;
@@ -21,6 +23,14 @@ export interface BookedBlockLite {
   status: string;
 }
 
+type PaymentAction = "RAZORPAY_LINK" | "PAID_NOW" | "WALK_IN_DIRECT";
+
+function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
 export default function WalkInBookingForm({
   rooms,
   bookedBlocks = [],
@@ -31,36 +41,59 @@ export default function WalkInBookingForm({
   compactDrawer?: boolean;
 }) {
   const router = useRouter();
-  const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(
-    rooms[0]?.id ? [rooms[0].id] : []
-  );
-  const [roomModes, setRoomModes] = useState<Record<string, "AC" | "NON_AC">>(
-    {}
-  );
-  const [source, setSource] = useState<"WALK_IN" | "PHONE">("WALK_IN");
-  const [bookingType, setBookingType] = useState<"ADVANCE" | "DIRECT_WALK_IN">("ADVANCE");
-  const [guestName, setGuestName] = useState("");
-  const [guestPhone, setGuestPhone] = useState("");
+
+  // Step 1: Stay Dates (Always First)
   const [checkInDate, setCheckInDate] = useState(
     new Date().toISOString().slice(0, 10)
   );
   const [checkOutDate, setCheckOutDate] = useState(
     new Date(Date.now() + 86400000).toISOString().slice(0, 10)
   );
+
+  // Step 2: Room Selection
+  const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(
+    rooms[0]?.id ? [rooms[0].id] : []
+  );
+  const [roomModes, setRoomModes] = useState<Record<string, "AC" | "NON_AC">>(
+    {}
+  );
+
+  // Step 3: Guest Details (Mobile first + Repeat-Guest Auto-Fill)
+  const [guestPhone, setGuestPhone] = useState("");
+  const [guestName, setGuestName] = useState("");
+  const [returningGuestInfo, setReturningGuestInfo] = useState<{
+    found: boolean;
+    previousStays: number;
+  } | null>(null);
+  const [source, setSource] = useState<"WALK_IN" | "PHONE">("WALK_IN");
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
-  const [extraMattressQty, setExtraMattressQty] = useState(0);
-  const [driverStayIncluded, setDriverStayIncluded] = useState(false);
-  const [securityDepositRupees, setSecurityDepositRupees] = useState("0");
-  const [collectHalfAdvance, setCollectHalfAdvance] = useState(true);
-  const [notes, setNotes] = useState("");
   const [showOptional, setShowOptional] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
-  const [razorpayLinkMsg, setRazorpayLinkMsg] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [extraMattressQty, setExtraMattressQty] = useState(0);
+  const [securityDepositRupees, setSecurityDepositRupees] = useState("0");
+  const [driverStayIncluded, setDriverStayIncluded] = useState(false);
+  const [notes, setNotes] = useState("");
 
-  // Live phone-call stay estimate & 50% advance calculation
+  // Step 4: 3-Way Payment Action
+  const [paymentAction, setPaymentAction] =
+    useState<PaymentAction>("PAID_NOW");
+  const [manualPaymentMode, setManualPaymentMode] = useState<
+    "UPI_QR" | "CASH"
+  >("UPI_QR");
+  const [manualAdvanceRupees, setManualAdvanceRupees] = useState<string>("");
+
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [createdBooking, setCreatedBooking] = useState<{
+    id: string;
+    bookingCode: string;
+    guestName: string;
+    guestPhone: string;
+    shortUrl?: string;
+    amountPaise?: number;
+  } | null>(null);
+
+  // Live stay estimate & 50% advance calculation
   const nights = Math.max(
     1,
     Math.round(
@@ -68,6 +101,7 @@ export default function WalkInBookingForm({
         86400000
     ) || 1
   );
+
   const selectedRoomsRatePaise = rooms
     .filter((r) => selectedRoomIds.includes(r.id))
     .reduce((sum, r) => {
@@ -78,9 +112,52 @@ export default function WalkInBookingForm({
           : r.base_rate_paise;
       return sum + rate;
     }, 0);
+
   const estimatedTotalPaise =
     (selectedRoomsRatePaise + extraMattressQty * 50000) * nights;
   const estimatedHalfAdvancePaise = Math.round(estimatedTotalPaise * 0.5);
+  const effectiveAdvancePaise =
+    paymentAction === "WALK_IN_DIRECT"
+      ? 0
+      : paymentAction === "PAID_NOW" && manualAdvanceRupees !== ""
+        ? Math.max(0, Math.round((Number(manualAdvanceRupees) || 0) * 100))
+        : estimatedHalfAdvancePaise;
+
+  // Repeat-guest auto-fill when 10-digit mobile is entered
+  useEffect(() => {
+    const digits = guestPhone.replace(/[^0-9]/g, "");
+    if (digits.length !== 10) {
+      setReturningGuestInfo(null);
+      return;
+    }
+
+    let cancelled = false;
+    async function lookup() {
+      try {
+        const res = await fetch(
+          `/api/dashboard/guests/lookup?phone=${encodeURIComponent(digits)}`
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.found && data.guestName) {
+          setReturningGuestInfo({
+            found: true,
+            previousStays: Number(data.previousStays ?? 1),
+          });
+          setGuestName((prev) => (prev.trim() ? prev : data.guestName));
+        } else {
+          setReturningGuestInfo(null);
+        }
+      } catch {
+        // Ignore lookup error
+      }
+    }
+    void lookup();
+    return () => {
+      cancelled = true;
+    };
+  }, [guestPhone]);
 
   function toggleRoomSelection(id: string) {
     setSelectedRoomIds((prev) =>
@@ -88,14 +165,28 @@ export default function WalkInBookingForm({
     );
   }
 
+  function isRoomBookedForDates(roomId: string): boolean {
+    return bookedBlocks.some(
+      (b) =>
+        b.roomId === roomId &&
+        b.status !== "CANCELLED" &&
+        b.status !== "CHECKED_OUT" &&
+        b.checkInDate < checkOutDate &&
+        b.checkOutDate > checkInDate
+    );
+  }
+
+  const availableRooms = rooms.filter((r) => !isRoomBookedForDates(r.id));
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (selectedRoomIds.length === 0) {
-      setStatus("Please select at least one room.");
+      setStatus("Please select at least one available room.");
       return;
     }
     setLoading(true);
     setStatus(null);
+    setCreatedBooking(null);
     try {
       const res = await fetch("/api/dashboard/walk-in", {
         method: "POST",
@@ -104,7 +195,14 @@ export default function WalkInBookingForm({
           roomIds: selectedRoomIds,
           roomModes,
           source,
-          bookingType,
+          bookingType:
+            paymentAction === "WALK_IN_DIRECT" ? "DIRECT_WALK_IN" : "ADVANCE",
+          paymentAction,
+          manualPaymentMode:
+            paymentAction === "PAID_NOW" ? manualPaymentMode : undefined,
+          manualAdvancePaise:
+            paymentAction === "PAID_NOW" ? effectiveAdvancePaise : undefined,
+          collectHalfAdvance: paymentAction === "PAID_NOW",
           guestName,
           guestPhone,
           checkInDate,
@@ -117,101 +215,189 @@ export default function WalkInBookingForm({
             0,
             Math.round((Number(securityDepositRupees) || 0) * 100)
           ),
-          collectHalfAdvance: bookingType === "DIRECT_WALK_IN" ? false : collectHalfAdvance,
           notes: notes || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setStatus(data.error ?? "Failed to create booking");
-      } else {
-        setCreatedBookingId(data.booking.id);
-        setRazorpayLinkMsg(null);
-        setStatus(
-          `Confirmed ${data.booking.source} booking ${data.booking.booking_code} — public calendar blocked.`
-        );
-        setGuestName("");
-        setGuestPhone("");
-        setNotes("");
-        router.refresh();
+        return;
       }
+
+      const bookingId = data.booking.id as string;
+      const bookingCode = data.booking.booking_code as string;
+
+      if (paymentAction === "RAZORPAY_LINK") {
+        const linkRes = await fetch("/api/payments/razorpay/create-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bookingId }),
+        });
+        const linkData = await linkRes.json();
+        if (!linkRes.ok) {
+          setStatus(
+            `Booking ${bookingCode} saved as Pending Advance, but Razorpay link failed: ${linkData.error ?? "Check Razorpay keys"}`
+          );
+          setCreatedBooking({
+            id: bookingId,
+            bookingCode,
+            guestName,
+            guestPhone,
+          });
+        } else {
+          setCreatedBooking({
+            id: bookingId,
+            bookingCode,
+            guestName,
+            guestPhone,
+            shortUrl: linkData.shortUrl,
+            amountPaise: linkData.amountPaise,
+          });
+          setStatus(
+            `Booking ${bookingCode} saved! Razorpay 50% advance link generated.`
+          );
+        }
+      } else {
+        setCreatedBooking({
+          id: bookingId,
+          bookingCode,
+          guestName,
+          guestPhone,
+        });
+        setStatus(
+          paymentAction === "WALK_IN_DIRECT"
+            ? `Direct Walk-In ${bookingCode} checked in! Calendar locked.`
+            : `Confirmed ${bookingCode} & advance recorded! Calendar locked.`
+        );
+      }
+
+      setGuestName("");
+      setGuestPhone("");
+      setNotes("");
+      setReturningGuestInfo(null);
+      router.refresh();
     } catch {
-      setStatus("Network error creating walk-in booking.");
+      setStatus("Network error creating booking.");
     } finally {
       setLoading(false);
     }
   }
+
+  function buildWhatsAppLinkUrl(): string {
+    if (!createdBooking) return "#";
+    const digits = createdBooking.guestPhone.replace(/[^0-9]/g, "");
+    const phoneWithCountry = digits.length === 10 ? `91${digits}` : digits;
+    const msg = createdBooking.shortUrl
+      ? `Namaste ${createdBooking.guestName}! Your booking ${createdBooking.bookingCode} at Saguntara Homestay (${formatDateDDMMYYYY(checkInDate)} to ${formatDateDDMMYYYY(checkOutDate)}) is reserved. Please pay the 50% advance (${formatInr(createdBooking.amountPaise ?? estimatedHalfAdvancePaise)}) via Razorpay to confirm: ${createdBooking.shortUrl}`
+      : `Namaste ${createdBooking.guestName}! Your booking ${createdBooking.bookingCode} at Saguntara Homestay is confirmed.`;
+    return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(msg)}`;
+  }
+
+  const primaryCtaLabel = loading
+    ? "Processing..."
+    : paymentAction === "RAZORPAY_LINK"
+      ? "Confirm & Generate Razorpay Link"
+      : paymentAction === "PAID_NOW"
+        ? "Confirm & Mark Advance Paid"
+        : "Confirm Direct Walk-In";
 
   return (
     <form
       onSubmit={handleSubmit}
       className={
         compactDrawer
-          ? "space-y-4"
-          : "space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+          ? "flex flex-col gap-5 pb-24"
+          : "space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
       }
     >
-      {!compactDrawer && (
-        <h2 className="text-lg font-semibold text-stone-900">
-          New Walk-In / Phone Booking
-        </h2>
-      )}
-
-      <div className="space-y-2">
+      {/* STEP 1: STAY DATES (ALWAYS FIRST) */}
+      <div className="space-y-2.5 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] p-3.5 dark:border-[#292524] dark:bg-[#141210]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-stone-700">
-            Assign Room(s) for Selected Dates ({selectedRoomIds.length} selected)
+          <span className="text-xs font-bold uppercase tracking-wide text-[#92400E] dark:text-[#F59E0B]">
+            1. Stay Dates
+          </span>
+          <div className="flex gap-1.5">
+            {([1, 2, 3] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setCheckOutDate(addDaysIso(checkInDate, n))}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                  nights === n
+                    ? "bg-[#92400E] text-white dark:bg-[#F59E0B] dark:text-[#291300]"
+                    : "border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#A8A29E]"
+                }`}
+              >
+                {n} Night{n > 1 ? "s" : ""}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Check-in Date
+            <input
+              type="date"
+              required
+              value={checkInDate}
+              onChange={(e) => {
+                const nextIn = e.target.value;
+                setCheckInDate(nextIn);
+                if (checkOutDate <= nextIn) {
+                  setCheckOutDate(addDaysIso(nextIn, 1));
+                }
+              }}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
+            />
+          </label>
+          <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Check-out Date
+            <input
+              type="date"
+              required
+              min={addDaysIso(checkInDate, 1)}
+              value={checkOutDate}
+              onChange={(e) => setCheckOutDate(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* STEP 2: ROOM SELECTION (2-COL GRID, NO CLIPPING) */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-[#92400E] dark:text-[#F59E0B]">
+            2. Room Selection ({availableRooms.length} Available)
           </span>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() =>
-                setSelectedRoomIds(
-                  rooms
-                    .filter(
-                      (r) =>
-                        !bookedBlocks.some(
-                          (b) =>
-                            b.roomId === r.id &&
-                            b.status !== "CANCELLED" &&
-                            b.status !== "CHECKED_OUT" &&
-                            b.checkInDate < checkOutDate &&
-                            b.checkOutDate > checkInDate
-                        )
-                    )
-                    .map((r) => r.id)
-                )
+                setSelectedRoomIds(availableRooms.map((r) => r.id))
               }
-              className="rounded-md border border-stone-300 px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
+              className="text-[11px] font-semibold text-amber-800 hover:underline dark:text-amber-400"
             >
-              Select All Available
+              Select All
             </button>
             <button
               type="button"
               onClick={() => setSelectedRoomIds([])}
-              className="rounded-md border border-stone-300 px-2.5 py-1 text-[11px] font-semibold text-stone-600 hover:bg-stone-100"
+              className="text-[11px] font-semibold text-stone-500 hover:underline"
             >
               Clear
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {rooms.map((r) => {
-            const isBooked = bookedBlocks.some(
-              (b) =>
-                b.roomId === r.id &&
-                b.status !== "CANCELLED" &&
-                b.status !== "CHECKED_OUT" &&
-                b.checkInDate < checkOutDate &&
-                b.checkOutDate > checkInDate
-            );
-            const checked = selectedRoomIds.includes(r.id) && !isBooked;
+            const isBooked = isRoomBookedForDates(r.id);
+            const checked = !isBooked && selectedRoomIds.includes(r.id);
             const activeMode = roomModes[r.id] ?? r.category;
             const activeRate =
-              activeMode === "NON_AC" &&
-              r.allow_ac_switch &&
-              r.non_ac_rate_paise
+              activeMode === "NON_AC" && r.allow_ac_switch && r.non_ac_rate_paise
                 ? r.non_ac_rate_paise
                 : r.base_rate_paise;
 
@@ -221,46 +407,38 @@ export default function WalkInBookingForm({
                 onClick={() => {
                   if (!isBooked) toggleRoomSelection(r.id);
                 }}
-                role="button"
-                tabIndex={isBooked ? -1 : 0}
-                onKeyDown={(e) => {
-                  if (!isBooked && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    toggleRoomSelection(r.id);
-                  }
-                }}
-                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
+                className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-left transition ${
                   isBooked
-                    ? "cursor-not-allowed border-stone-200 bg-stone-100 opacity-60"
+                    ? "cursor-not-allowed border-stone-200 bg-stone-100 opacity-60 dark:border-[#292524] dark:bg-[#141210]"
                     : checked
-                      ? "cursor-pointer border-2 border-amber-700 bg-amber-50 shadow-xs"
-                      : "cursor-pointer border-stone-200 bg-white hover:border-amber-400"
+                      ? "cursor-pointer border-2 border-[#92400E] bg-amber-50/70 shadow-xs dark:border-[#F59E0B] dark:bg-[#292524]"
+                      : "cursor-pointer border-stone-200 bg-white hover:border-amber-400 dark:border-[#292524] dark:bg-[#141210]"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <input
                       type="checkbox"
                       checked={checked}
                       disabled={isBooked}
                       onChange={() => {}}
-                      className="h-4 w-4 accent-amber-800"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#92400E]"
                     />
-                    <div>
-                      <p className="text-xs font-bold text-stone-900">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-stone-900 dark:text-[#F5F5F4]">
                         #{r.room_number} {r.name}
                       </p>
-                      <p className="font-mono text-[11px] font-semibold text-amber-900">
-                        {formatInr(activeRate)}/night
+                      <p className="font-mono text-[11px] font-semibold text-[#92400E] dark:text-[#F59E0B]">
+                        {formatInr(activeRate)}/nt
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       isBooked
                         ? "bg-red-100 text-red-800"
                         : checked
-                          ? "bg-amber-800 text-white"
+                          ? "bg-[#92400E] text-white dark:bg-[#F59E0B] dark:text-[#291300]"
                           : "bg-emerald-100 text-emerald-800"
                     }`}
                   >
@@ -270,7 +448,7 @@ export default function WalkInBookingForm({
 
                 {r.allow_ac_switch && r.non_ac_rate_paise && !isBooked && (
                   <div
-                    className="mt-2.5 flex gap-1 border-t border-stone-200 pt-2"
+                    className="flex gap-1.5 border-t border-stone-200 pt-2 dark:border-[#292524]"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
@@ -281,7 +459,7 @@ export default function WalkInBookingForm({
                       className={`flex-1 rounded-md px-2 py-1 text-[10px] font-bold ${
                         activeMode === "AC"
                           ? "bg-sky-700 text-white"
-                          : "bg-stone-100 text-stone-700"
+                          : "bg-stone-100 text-stone-700 dark:bg-[#1C1917] dark:text-[#A8A29E]"
                       }`}
                     >
                       AC ({formatInr(r.base_rate_paise)})
@@ -294,7 +472,7 @@ export default function WalkInBookingForm({
                       className={`flex-1 rounded-md px-2 py-1 text-[10px] font-bold ${
                         activeMode === "NON_AC"
                           ? "bg-emerald-700 text-white"
-                          : "bg-stone-100 text-stone-700"
+                          : "bg-stone-100 text-stone-700 dark:bg-[#1C1917] dark:text-[#A8A29E]"
                       }`}
                     >
                       Non-AC ({formatInr(r.non_ac_rate_paise)})
@@ -307,251 +485,291 @@ export default function WalkInBookingForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-
-        <label className="text-xs font-medium text-stone-700">
-          Booking Type
-          <select
-            value={bookingType}
-            onChange={(e) =>
-              setBookingType(e.target.value as "ADVANCE" | "DIRECT_WALK_IN")
-            }
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          >
-            <option value="ADVANCE">Advance Booking (50% Advance)</option>
-            <option value="DIRECT_WALK_IN">Direct / Walk-In Stay (No Advance)</option>
-          </select>
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Booking Source
-          <select
-            value={source}
-            onChange={(e) =>
-              setSource(e.target.value as "WALK_IN" | "PHONE")
-            }
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          >
-            <option value="WALK_IN">Walk-In</option>
-            <option value="PHONE">Phone Reservation</option>
-          </select>
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Guest Name
-          <input
-            type="text"
-            required
-            value={guestName}
-            onChange={(e) => setGuestName(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Mobile Number
-          <input
-            type="tel"
-            required
-            placeholder="9876543210"
-            value={guestPhone}
-            onChange={(e) => setGuestPhone(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Check-in Date
-          <input
-            type="date"
-            required
-            value={checkInDate}
-            onChange={(e) => setCheckInDate(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Check-out Date
-          <input
-            type="date"
-            required
-            value={checkOutDate}
-            onChange={(e) => setCheckOutDate(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Adults
-          <input
-            type="number"
-            min={1}
-            max={30}
-            value={adults}
-            onChange={(e) => setAdults(Number(e.target.value))}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-stone-700">
-          Children
-          <input
-            type="number"
-            min={0}
-            max={10}
-            value={children}
-            onChange={(e) => setChildren(Number(e.target.value))}
-            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-        </label>
-
-        {bookingType === "ADVANCE" ? (
-          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-emerald-800">
-            <input
-              type="checkbox"
-              checked={collectHalfAdvance}
-              onChange={(e) => setCollectHalfAdvance(e.target.checked)}
-            />
-            Advance Payment Collected (Direct / Cash / UPI)
-          </label>
-        ) : (
-          <div className="flex items-center gap-2 pt-5 text-xs font-semibold text-sky-800">
-            Direct Check-In Enabled (Advance: ₹0)
-          </div>
-        )}
-      </div>
-
-      {/* Progressive Disclosure: Optional Details Accordion */}
-      <div className="rounded-xl border border-stone-200 bg-stone-50/70 dark:border-[#292524] dark:bg-[#141210]">
-        <button
-          type="button"
-          onClick={() => setShowOptional((prev) => !prev)}
-          className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-stone-700 dark:text-[#A8A29E]"
-        >
-          <span>Optional Details ({showOptional ? "−" : "+"})</span>
-          <span className="text-[11px] font-normal text-stone-500">
-            Extra Mattress, Security Deposit, Driver Stay, Notes
+      {/* STEP 3: GUEST DETAILS (MOBILE FIRST + REPEAT-GUEST AUTO-FILL) */}
+      <div className="space-y-3 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] p-3.5 dark:border-[#292524] dark:bg-[#141210]">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wide text-[#92400E] dark:text-[#F59E0B]">
+            3. Guest Details
           </span>
-        </button>
+          {returningGuestInfo?.found && (
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+              Returning Guest ({returningGuestInfo.previousStays} stay
+              {returningGuestInfo.previousStays > 1 ? "s" : ""})
+            </span>
+          )}
+        </div>
 
-        {showOptional && (
-          <div className="grid grid-cols-1 gap-3 border-t border-stone-200 p-3.5 sm:grid-cols-2 dark:border-[#292524]">
-            <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
-              Extra Mattress Qty (₹500/nt)
-              <input
-                type="number"
-                min={0}
-                max={10}
-                value={extraMattressQty}
-                onChange={(e) => setExtraMattressQty(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-              />
-            </label>
-
-            <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
-              Security Deposit (INR)
-              <input
-                type="number"
-                min={0}
-                value={securityDepositRupees}
-                onChange={(e) => setSecurityDepositRupees(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-              />
-            </label>
-
-            <label className="flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-[#A8A29E] sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={driverStayIncluded}
-                onChange={(e) => setDriverStayIncluded(e.target.checked)}
-              />
-              Driver Stay Included
-            </label>
-
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Mobile Number *
+            <input
+              type="tel"
+              required
+              placeholder="9876543210"
+              value={guestPhone}
+              onChange={(e) => setGuestPhone(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
+            />
+          </label>
+          <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Guest Name *
             <input
               type="text"
-              placeholder="Notes (optional)"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm sm:col-span-2"
+              required
+              placeholder="Full Name"
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
             />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Adults
+            <div className="mt-1 flex items-center justify-between rounded-lg border border-stone-300 bg-white px-2 py-1 dark:border-[#292524] dark:bg-[#1C1917]">
+              <button
+                type="button"
+                onClick={() => setAdults((a) => Math.max(1, a - 1))}
+                className="h-6 w-6 rounded bg-stone-100 text-xs font-bold dark:bg-[#292524]"
+              >
+                −
+              </button>
+              <span className="font-mono text-xs font-bold">{adults}</span>
+              <button
+                type="button"
+                onClick={() => setAdults((a) => Math.min(30, a + 1))}
+                className="h-6 w-6 rounded bg-stone-100 text-xs font-bold dark:bg-[#292524]"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Children
+            <div className="mt-1 flex items-center justify-between rounded-lg border border-stone-300 bg-white px-2 py-1 dark:border-[#292524] dark:bg-[#1C1917]">
+              <button
+                type="button"
+                onClick={() => setChildren((c) => Math.max(0, c - 1))}
+                className="h-6 w-6 rounded bg-stone-100 text-xs font-bold dark:bg-[#292524]"
+              >
+                −
+              </button>
+              <span className="font-mono text-xs font-bold">{children}</span>
+              <button
+                type="button"
+                onClick={() => setChildren((c) => Math.min(20, c + 1))}
+                className="h-6 w-6 rounded bg-stone-100 text-xs font-bold dark:bg-[#292524]"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+            Source
+            <select
+              value={source}
+              onChange={(e) => setSource(e.target.value as "WALK_IN" | "PHONE")}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
+            >
+              <option value="WALK_IN">Walk-In</option>
+              <option value="PHONE">Phone</option>
+            </select>
+          </label>
+        </div>
+
+        {/* Progressive Disclosure: Optional Details (+) */}
+        <div className="rounded-lg border border-stone-200 bg-white dark:border-[#292524] dark:bg-[#1C1917]">
+          <button
+            type="button"
+            onClick={() => setShowOptional((prev) => !prev)}
+            className="flex w-full items-center justify-between px-3 py-2 text-xs font-semibold text-stone-700 dark:text-[#A8A29E]"
+          >
+            <span>Optional Details ({showOptional ? "−" : "+"})</span>
+            <span className="text-[10px] font-normal text-stone-500">
+              Extra Mattress, Deposit, Driver, Notes
+            </span>
+          </button>
+
+          {showOptional && (
+            <div className="grid grid-cols-1 gap-2.5 border-t border-stone-200 p-3 sm:grid-cols-2 dark:border-[#292524]">
+              <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                Extra Mattress (₹500/nt)
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={extraMattressQty}
+                  onChange={(e) => setExtraMattressQty(Number(e.target.value))}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                />
+              </label>
+              <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                Security Deposit (₹)
+                <input
+                  type="number"
+                  min={0}
+                  value={securityDepositRupees}
+                  onChange={(e) => setSecurityDepositRupees(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-[#A8A29E] sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={driverStayIncluded}
+                  onChange={(e) => setDriverStayIncluded(e.target.checked)}
+                />
+                Driver Stay Included
+              </label>
+              <input
+                type="text"
+                placeholder="Notes (optional)"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs sm:col-span-2 dark:border-[#292524] dark:bg-[#141210]"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* STEP 4: CLEAR 3-WAY PAYMENT ACTION */}
+      <div className="space-y-2.5">
+        <span className="block text-xs font-bold uppercase tracking-wide text-[#92400E] dark:text-[#F59E0B]">
+          4. Payment &amp; Confirmation Action
+        </span>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {(
+            [
+              {
+                key: "RAZORPAY_LINK",
+                title: "Razorpay 50% Link",
+                desc: "Pending Advance · Share WhatsApp link",
+              },
+              {
+                key: "PAID_NOW",
+                title: "Paid Now (UPI / Cash)",
+                desc: "Collect advance & Confirm immediately",
+              },
+              {
+                key: "WALK_IN_DIRECT",
+                title: "Walk-In (No Advance)",
+                desc: "Direct Check-In · ₹0 advance, open POS",
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => setPaymentAction(opt.key)}
+              className={`rounded-xl border p-3 text-left transition ${
+                paymentAction === opt.key
+                  ? "border-2 border-[#92400E] bg-amber-50 dark:border-[#F59E0B] dark:bg-[#292524]"
+                  : "border-stone-200 bg-white hover:border-amber-400 dark:border-[#292524] dark:bg-[#141210]"
+              }`}
+            >
+              <div className="text-xs font-bold text-stone-900 dark:text-[#F5F5F4]">
+                {opt.title}
+              </div>
+              <div className="mt-0.5 text-[11px] text-stone-500 dark:text-[#A8A29E]">
+                {opt.desc}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {paymentAction === "PAID_NOW" && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+            <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Payment Mode
+              <select
+                value={manualPaymentMode}
+                onChange={(e) =>
+                  setManualPaymentMode(e.target.value as "UPI_QR" | "CASH")
+                }
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs dark:border-[#292524] dark:bg-[#1C1917]"
+              >
+                <option value="UPI_QR">UPI QR</option>
+                <option value="CASH">Cash</option>
+              </select>
+            </label>
+            <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Advance Amount (₹)
+              <input
+                type="number"
+                min={0}
+                placeholder={String(Math.round(estimatedHalfAdvancePaise / 100))}
+                value={manualAdvanceRupees}
+                onChange={(e) => setManualAdvanceRupees(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-[#292524] dark:bg-[#1C1917]"
+              />
+            </label>
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
-        <span>
-          Stay Estimate ({nights} night{nights > 1 ? "s" : ""},{" "}
-          {selectedRoomIds.length} room{selectedRoomIds.length > 1 ? "s" : ""}):{" "}
-          <strong className="font-mono">{formatInr(estimatedTotalPaise)}</strong>
-        </span>
-        <span>
-          {bookingType === "DIRECT_WALK_IN" ? (
-            <>
-              Direct Stay: <strong className="font-mono text-sm">₹0 Advance</strong> (Instant Check-In)
-            </>
-          ) : (
-            <>
-              50% Advance:{" "}
-              <strong className="font-mono text-sm">
-                {formatInr(estimatedHalfAdvancePaise)}
-              </strong>{" "}
-              ({collectHalfAdvance ? "Marked Paid" : "Pending Online / Razorpay"})
-            </>
-          )}
-        </span>
-      </div>
-
-      <button
-        type="submit"
-        disabled={loading || rooms.length === 0}
-        className="rounded-lg bg-amber-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-60"
-      >
-        {loading ? "Confirming..." : "Confirm & Block Calendar"}
-      </button>
-
+      {/* Status & Post-Booking Actions */}
       {status && (
-        <div className="space-y-2 rounded-lg bg-stone-100 p-3 text-sm text-stone-800">
-          <p>{status}</p>
-          {createdBookingId && !collectHalfAdvance && (
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await fetch(
-                  `/api/dashboard/bookings/${createdBookingId}/bill`,
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      action: "CREATE_RAZORPAY_ORDER",
-                      items: [],
-                      extraChargesPaise: 0,
-                      discountPaise: 0,
-                    }),
-                  }
-                );
-                const data = await res.json();
-                if (res.ok) {
-                  setRazorpayLinkMsg(
-                    `Razorpay Order ${data.orderId} ready (${formatInr(data.grossAmountPaise)}). Open Make Bill to collect.`
-                  );
-                } else {
-                  setRazorpayLinkMsg(data.error ?? "Failed to create Razorpay order");
-                }
-              }}
-              className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              Generate 50% Advance Razorpay Order
-            </button>
-          )}
-          {razorpayLinkMsg && (
-            <p className="text-xs font-semibold text-amber-900">
-              {razorpayLinkMsg}
-            </p>
+        <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <p className="font-semibold">{status}</p>
+          {createdBooking && (
+            <div className="flex flex-wrap gap-2">
+              {createdBooking.shortUrl && (
+                <a
+                  href={buildWhatsAppLinkUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
+                >
+                  Send Link on WhatsApp
+                </a>
+              )}
+              <Link
+                href={`/dashboard/bookings/${createdBooking.id}/bill`}
+                className="inline-flex items-center rounded-lg bg-[#92400E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#B45309]"
+              >
+                Open POS Bill
+              </Link>
+            </div>
           )}
         </div>
       )}
+
+      {/* STICKY FOOTER */}
+      <div
+        className={
+          compactDrawer
+            ? "sticky bottom-0 -mx-6 -mb-6 mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E5E4] bg-white px-6 py-3.5 shadow-lg dark:border-[#292524] dark:bg-[#1C1917]"
+            : "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3"
+        }
+      >
+        <div className="text-xs">
+          <div className="text-stone-600 dark:text-[#A8A29E]">
+            Stay ({nights}n, {selectedRoomIds.length}r):{" "}
+            <strong className="font-mono text-stone-900 dark:text-[#F5F5F4]">
+              {formatInr(estimatedTotalPaise)}
+            </strong>
+          </div>
+          <div className="text-[#92400E] dark:text-[#F59E0B]">
+            Advance:{" "}
+            <strong className="font-mono text-sm">
+              {formatInr(effectiveAdvancePaise)}
+            </strong>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading || rooms.length === 0}
+          className="rounded-xl bg-[#92400E] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#B45309] disabled:opacity-60 dark:bg-[#F59E0B] dark:text-[#291300]"
+        >
+          {primaryCtaLabel}
+        </button>
+      </div>
     </form>
   );
 }
