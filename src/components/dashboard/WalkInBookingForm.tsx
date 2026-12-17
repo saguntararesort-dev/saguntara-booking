@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
 import { formatDateDDMMYYYY } from "@/lib/date";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 
 interface RoomOption {
   id: string;
@@ -336,30 +337,29 @@ export default function WalkInBookingForm({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
-            Check-in Date
-            <input
-              type="date"
+            Check-in Date (DD/MM/YYYY)
+            <DateInputDDMMYYYY
               required
+              ariaLabel="Check-in Date"
               value={checkInDate}
-              onChange={(e) => {
-                const nextIn = e.target.value;
+              onChange={(nextIn) => {
                 setCheckInDate(nextIn);
                 if (checkOutDate <= nextIn) {
                   setCheckOutDate(addDaysIso(nextIn, 1));
                 }
               }}
-              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
+              className="mt-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
             />
           </label>
           <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
-            Check-out Date
-            <input
-              type="date"
+            Check-out Date (DD/MM/YYYY)
+            <DateInputDDMMYYYY
               required
+              ariaLabel="Check-out Date"
               min={addDaysIso(checkInDate, 1)}
               value={checkOutDate}
-              onChange={(e) => setCheckOutDate(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
+              onChange={(val) => setCheckOutDate(val)}
+              className="mt-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
             />
           </label>
         </div>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 
 export interface StockWasteItem {
   id: string;
@@ -151,10 +152,10 @@ export default function StockWasteClient({
               </option>
             ))}
           </select>
-          <input
-            type="date"
+          <DateInputDDMMYYYY
+            ariaLabel="Log date"
             value={logDate}
-            onChange={(e) => setLogDate(e.target.value)}
+            onChange={(val) => setLogDate(val)}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
           <input

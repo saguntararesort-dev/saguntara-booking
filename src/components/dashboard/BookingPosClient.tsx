@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Settings } from "lucide-react";
 import { formatDateDDMMYYYY } from "@/lib/date";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 import { formatInr } from "@/services/pricing";
 import {
   calculatePosFolioBalance,
@@ -1046,17 +1047,17 @@ export default function BookingPosClient({
 
             {showStayEditor && (
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-stone-50 p-2.5 text-xs">
-                <input
-                  type="date"
+                <DateInputDDMMYYYY
+                  ariaLabel="Edit check-in date"
                   value={editCheckIn}
-                  onChange={(e) => setEditCheckIn(e.target.value)}
-                  className="rounded border border-stone-300 px-2 py-1"
+                  onChange={(val) => setEditCheckIn(val)}
+                  className="rounded border border-stone-300 bg-white px-2 py-1 text-xs"
                 />
-                <input
-                  type="date"
+                <DateInputDDMMYYYY
+                  ariaLabel="Edit check-out date"
                   value={editCheckOut}
-                  onChange={(e) => setEditCheckOut(e.target.value)}
-                  className="rounded border border-stone-300 px-2 py-1"
+                  onChange={(val) => setEditCheckOut(val)}
+                  className="rounded border border-stone-300 bg-white px-2 py-1 text-xs"
                 />
                 <button
                   type="button"

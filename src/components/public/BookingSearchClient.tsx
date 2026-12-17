@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatDateDDMMYYYY } from "@/lib/date";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 import { calculateOnlineGrossUp } from "@/services/folio";
 import { formatInr } from "@/services/pricing";
 
@@ -171,21 +172,21 @@ export default function BookingSearchClient({ initialRooms }: Props) {
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
         >
           <label className="flex flex-col text-xs font-semibold text-stone-700">
-            Check-in ({formatDateDDMMYYYY(checkInDate)})
-            <input
-              type="date"
+            Check-in (DD/MM/YYYY)
+            <DateInputDDMMYYYY
+              ariaLabel="Check-in Date"
               value={checkInDate}
-              onChange={(e) => setCheckInDate(e.target.value)}
+              onChange={(val) => setCheckInDate(val)}
               required
               className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
             />
           </label>
           <label className="flex flex-col text-xs font-semibold text-stone-700">
-            Check-out ({formatDateDDMMYYYY(checkOutDate)})
-            <input
-              type="date"
+            Check-out (DD/MM/YYYY)
+            <DateInputDDMMYYYY
+              ariaLabel="Check-out Date"
               value={checkOutDate}
-              onChange={(e) => setCheckOutDate(e.target.value)}
+              onChange={(val) => setCheckOutDate(val)}
               required
               className="mt-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-700 focus:bg-white focus:outline-none"
             />

@@ -12,6 +12,7 @@ import {
   buildRoomAutoFill,
   nextIncrementedCode,
 } from "@/lib/inventory-autofill";
+import { formatDateDDMMYYYY, parseDDMMYYYYToISO } from "@/lib/date";
 
 describe("Unified Inventory & Direct Walk-In Validations", () => {
   const validUuid = "11111111-1111-4111-8111-111111111111";
@@ -164,5 +165,13 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
       manualAdvancePaise: 180000,
     });
     expect(paidNow.success).toBe(true);
+  });
+
+  it("formats and parses DD/MM/YYYY dates strictly", () => {
+    expect(formatDateDDMMYYYY("2026-12-17")).toBe("17/12/2026");
+    expect(parseDDMMYYYYToISO("17/12/2026")).toBe("2026-12-17");
+    expect(parseDDMMYYYYToISO("29/02/2024")).toBe("2024-02-29");
+    expect(parseDDMMYYYYToISO("31/02/2026")).toBeNull();
+    expect(parseDDMMYYYYToISO("12-17-2026")).toBeNull();
   });
 });

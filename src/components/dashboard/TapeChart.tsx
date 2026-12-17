@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Settings } from "lucide-react";
 import { formatDateDDMMYYYY } from "@/lib/date";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 
 export interface TapeChartRoom {
   id: string;
@@ -114,12 +115,14 @@ export default function TapeChart({
         </div>
 
         <div className="relative flex flex-wrap items-center gap-2 text-xs">
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="rounded-lg border border-stone-300 px-2.5 py-1.5 dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
-          />
+          <div className="w-36">
+            <DateInputDDMMYYYY
+              ariaLabel="Tape chart start date"
+              value={startDate}
+              onChange={(val) => setStartDate(val)}
+              className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+            />
+          </div>
           <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 dark:border-[#292524] dark:bg-[#141210]">
             {([7, 14, 30] as const).map((d) => (
               <button
