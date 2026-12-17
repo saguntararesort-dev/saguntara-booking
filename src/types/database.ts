@@ -165,9 +165,13 @@ export type Database = {
         Row: {
           id: string;
           homestay_id: string;
+          item_code: string | null;
           name: string;
           room_number: string;
           category: RoomCategory;
+          room_category: "Standard" | "Deluxe" | "Family" | "Cottage";
+          default_ac_mode: "AC" | "NON_AC";
+          search_keywords: string | null;
           base_rate_paise: number;
           allow_ac_switch: boolean;
           non_ac_rate_paise: number | null;
@@ -195,9 +199,13 @@ export type Database = {
         Insert: {
           id?: string;
           homestay_id: string;
+          item_code?: string | null;
           name: string;
           room_number: string;
           category: RoomCategory;
+          room_category?: "Standard" | "Deluxe" | "Family" | "Cottage";
+          default_ac_mode?: "AC" | "NON_AC";
+          search_keywords?: string | null;
           base_rate_paise: number;
           allow_ac_switch?: boolean;
           non_ac_rate_paise?: number | null;
@@ -225,9 +233,13 @@ export type Database = {
         Update: {
           id?: string;
           homestay_id?: string;
+          item_code?: string | null;
           name?: string;
           room_number?: string;
           category?: RoomCategory;
+          room_category?: "Standard" | "Deluxe" | "Family" | "Cottage";
+          default_ac_mode?: "AC" | "NON_AC";
+          search_keywords?: string | null;
           base_rate_paise?: number;
           allow_ac_switch?: boolean;
           non_ac_rate_paise?: number | null;
@@ -549,7 +561,8 @@ export type Database = {
           item_type: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
           cuisine_type: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
           meal_slot: "NASHTA" | "LUNCH" | "DINNER" | "SNACKS" | "ALL_DAY" | null;
-          unit: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER";
+          unit: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+          pieces_or_portion: string | null;
           purchase_price_paise: number;
           current_stock: number;
           low_stock_limit: number;
@@ -557,6 +570,7 @@ export type Database = {
           barcode: string | null;
           item_code: string | null;
           is_price_editable: boolean;
+          manual_price_on_bill: boolean;
           search_keywords: string | null;
           sub_category: string | null;
           prep_time_mins: number;
@@ -582,7 +596,8 @@ export type Database = {
           item_type?: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
           cuisine_type?: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
           meal_slot?: "NASHTA" | "LUNCH" | "DINNER" | "SNACKS" | "ALL_DAY" | null;
-          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER";
+          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+          pieces_or_portion?: string | null;
           purchase_price_paise?: number;
           current_stock?: number;
           low_stock_limit?: number;
@@ -590,6 +605,7 @@ export type Database = {
           barcode?: string | null;
           item_code?: string | null;
           is_price_editable?: boolean;
+          manual_price_on_bill?: boolean;
           search_keywords?: string | null;
           sub_category?: string | null;
           prep_time_mins?: number;
@@ -615,7 +631,8 @@ export type Database = {
           item_type?: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
           cuisine_type?: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
           meal_slot?: "NASHTA" | "LUNCH" | "DINNER" | "SNACKS" | "ALL_DAY" | null;
-          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER";
+          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+          pieces_or_portion?: string | null;
           purchase_price_paise?: number;
           current_stock?: number;
           low_stock_limit?: number;
@@ -623,6 +640,7 @@ export type Database = {
           barcode?: string | null;
           item_code?: string | null;
           is_price_editable?: boolean;
+          manual_price_on_bill?: boolean;
           search_keywords?: string | null;
           sub_category?: string | null;
           prep_time_mins?: number;

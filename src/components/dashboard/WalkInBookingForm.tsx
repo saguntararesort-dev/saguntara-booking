@@ -36,6 +36,7 @@ export default function WalkInBookingForm({
     {}
   );
   const [source, setSource] = useState<"WALK_IN" | "PHONE">("WALK_IN");
+  const [bookingType, setBookingType] = useState<"ADVANCE" | "DIRECT_WALK_IN">("ADVANCE");
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [checkInDate, setCheckInDate] = useState(
@@ -100,6 +101,7 @@ export default function WalkInBookingForm({
           roomIds: selectedRoomIds,
           roomModes,
           source,
+          bookingType,
           guestName,
           guestPhone,
           checkInDate,
@@ -112,7 +114,7 @@ export default function WalkInBookingForm({
             0,
             Math.round((Number(securityDepositRupees) || 0) * 100)
           ),
-          collectHalfAdvance,
+          collectHalfAdvance: bookingType === "DIRECT_WALK_IN" ? false : collectHalfAdvance,
           notes: notes || undefined,
         }),
       });
@@ -299,6 +301,20 @@ export default function WalkInBookingForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 
         <label className="text-xs font-medium text-stone-700">
+          Booking Type
+          <select
+            value={bookingType}
+            onChange={(e) =>
+              setBookingType(e.target.value as "ADVANCE" | "DIRECT_WALK_IN")
+            }
+            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+          >
+            <option value="ADVANCE">Advance Booking (50% Advance)</option>
+            <option value="DIRECT_WALK_IN">Direct / Walk-In Stay (No Advance)</option>
+          </select>
+        </label>
+
+        <label className="text-xs font-medium text-stone-700">
           Booking Source
           <select
             value={source}
@@ -413,14 +429,20 @@ export default function WalkInBookingForm({
           />
         </label>
 
-        <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-emerald-800">
-          <input
-            type="checkbox"
-            checked={collectHalfAdvance}
-            onChange={(e) => setCollectHalfAdvance(e.target.checked)}
-          />
-          Advance Payment Collected (Direct / Cash / UPI)
-        </label>
+        {bookingType === "ADVANCE" ? (
+          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-emerald-800">
+            <input
+              type="checkbox"
+              checked={collectHalfAdvance}
+              onChange={(e) => setCollectHalfAdvance(e.target.checked)}
+            />
+            Advance Payment Collected (Direct / Cash / UPI)
+          </label>
+        ) : (
+          <div className="flex items-center gap-2 pt-5 text-xs font-semibold text-sky-800">
+            Direct Check-In Enabled (Advance: ₹0)
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
@@ -430,11 +452,19 @@ export default function WalkInBookingForm({
           <strong className="font-mono">{formatInr(estimatedTotalPaise)}</strong>
         </span>
         <span>
-          50% Advance:{" "}
-          <strong className="font-mono text-sm">
-            {formatInr(estimatedHalfAdvancePaise)}
-          </strong>{" "}
-          ({collectHalfAdvance ? "Marked Paid" : "Pending Online / Razorpay"})
+          {bookingType === "DIRECT_WALK_IN" ? (
+            <>
+              Direct Stay: <strong className="font-mono text-sm">₹0 Advance</strong> (Instant Check-In)
+            </>
+          ) : (
+            <>
+              50% Advance:{" "}
+              <strong className="font-mono text-sm">
+                {formatInr(estimatedHalfAdvancePaise)}
+              </strong>{" "}
+              ({collectHalfAdvance ? "Marked Paid" : "Pending Online / Razorpay"})
+            </>
+          )}
         </span>
       </div>
 

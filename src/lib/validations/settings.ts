@@ -55,9 +55,13 @@ export const roomPhotosSchema = z.object({
 
 export const createRoomSchema = z.object({
   homestayId: z.string().uuid("Save homestay profile first"),
+  itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).optional(),
   name: z.string().trim().min(2).max(100).regex(safeTextRegex),
   roomNumber: z.string().trim().min(1).max(20).regex(/^[a-zA-Z0-9-]+$/),
   category: z.enum(["AC", "NON_AC"]),
+  roomCategory: z.enum(["Standard", "Deluxe", "Family", "Cottage"]).default("Standard"),
+  defaultAcMode: z.enum(["AC", "NON_AC"]).default("AC"),
+  searchKeywords: z.string().trim().max(200).regex(safeTextRegex).optional(),
   bedType: z.enum(["KING", "QUEEN", "TWIN", "EXTRA_MATTRESS"]).default("QUEEN"),
   bathroomType: z
     .enum(["ATTACHED_WESTERN", "ATTACHED_INDIAN"])
@@ -81,8 +85,14 @@ export const createRoomSchema = z.object({
 export const updateRoomSchema = z.object({
   roomId: z.string().uuid(),
   isActive: z.boolean().optional(),
+  itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).nullable().optional(),
   name: z.string().trim().min(2).max(100).regex(safeTextRegex).optional(),
+  roomNumber: z.string().trim().min(1).max(20).regex(/^[a-zA-Z0-9-]+$/).optional(),
   category: z.enum(["AC", "NON_AC"]).optional(),
+  roomCategory: z.enum(["Standard", "Deluxe", "Family", "Cottage"]).optional(),
+  defaultAcMode: z.enum(["AC", "NON_AC"]).optional(),
+  searchKeywords: z.string().trim().max(200).regex(safeTextRegex).nullable().optional(),
+  maxAdults: z.number().int().min(1).max(10).optional(),
   baseRatePaise: z.number().int().positive().optional(),
   weekendRatePaise: z.number().int().positive().nullable().optional(),
   allowAcSwitch: z.boolean().optional(),
@@ -111,8 +121,9 @@ export const createMenuItemSchema = z.object({
     .nullable()
     .optional(),
   unit: z
-    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER"])
+    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "NIGHT"])
     .default("PLATE"),
+  piecesOrPortion: z.string().trim().max(80).regex(safeTextRegex).optional(),
   purchasePricePaise: z.number().int().min(0).default(0),
   currentStock: z.number().int().min(0).default(0),
   lowStockLimit: z.number().int().min(0).default(5),
@@ -120,6 +131,7 @@ export const createMenuItemSchema = z.object({
   barcode: z.string().trim().max(64).regex(safeTextRegex).optional(),
   itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).optional(),
   isPriceEditable: z.boolean().default(true),
+  manualPriceOnBill: z.boolean().default(false),
   searchKeywords: z.string().trim().max(200).regex(safeTextRegex).optional(),
   subCategory: z.string().trim().max(60).regex(safeTextRegex).optional(),
   prepTimeMins: z.number().int().min(0).max(1440).default(0),
@@ -138,8 +150,15 @@ export const toggleMenuItemSchema = z.object({
   menuItemId: z.string().uuid(),
   isAvailable: z.boolean().optional(),
   showOnBookingSite: z.boolean().optional(),
+  itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).nullable().optional(),
   nameEn: z.string().trim().min(2).max(120).regex(safeTextRegex).optional(),
+  unit: z
+    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "NIGHT"])
+    .optional(),
+  piecesOrPortion: z.string().trim().max(80).regex(safeTextRegex).nullable().optional(),
   pricePaise: z.number().int().min(0).optional(),
+  manualPriceOnBill: z.boolean().optional(),
+  isPriceEditable: z.boolean().optional(),
   purchasePricePaise: z.number().int().min(0).optional(),
   currentStock: z.number().int().min(0).optional(),
   lowStockLimit: z.number().int().min(0).optional(),

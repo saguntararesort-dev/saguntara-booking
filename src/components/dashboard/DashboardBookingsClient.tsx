@@ -50,6 +50,32 @@ export default function DashboardBookingsClient({
   );
   const [advUtr, setAdvUtr] = useState("");
   const [advBusy, setAdvBusy] = useState(false);
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+
+  async function handleStatusAction(
+    bookingId: string,
+    action: "CONVERT_DIRECT_CHECKIN" | "CHECK_OUT"
+  ) {
+    setStatusBusyId(bookingId);
+    try {
+      const res = await fetch(`/api/dashboard/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBookings((prev) =>
+          prev.map((item) =>
+            item.id === bookingId ? { ...item, status: data.status } : item
+          )
+        );
+        router.refresh();
+      }
+    } finally {
+      setStatusBusyId(null);
+    }
+  }
 
   const uniqueRooms = Array.from(
     new Set(bookings.map((b) => b.room_number).filter(Boolean))
@@ -299,6 +325,34 @@ export default function DashboardBookingsClient({
                         >
                           WhatsApp
                         </a>
+                        {b.status === "PENDING_PAYMENT" && (
+                          <button
+                            type="button"
+                            disabled={statusBusyId === b.id}
+                            onClick={() =>
+                              handleStatusAction(b.id, "CONVERT_DIRECT_CHECKIN")
+                            }
+                            className="rounded-lg bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                          >
+                            {statusBusyId === b.id
+                              ? "..."
+                              : "Direct Check-In"}
+                          </button>
+                        )}
+                        {(b.status === "CONFIRMED" || b.status === "CHECKED_IN") &&
+                          (b.bill_status === "FINALIZED" ||
+                            b.final_balance_paise === 0) && (
+                            <button
+                              type="button"
+                              disabled={statusBusyId === b.id}
+                              onClick={() =>
+                                handleStatusAction(b.id, "CHECK_OUT")
+                              }
+                              className="rounded-lg bg-stone-200 px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-300 disabled:opacity-50"
+                            >
+                              {statusBusyId === b.id ? "..." : "Check-Out"}
+                            </button>
+                          )}
                         {b.final_balance_paise > 0 &&
                           b.bill_status !== "FINALIZED" && (
                             <button
@@ -315,7 +369,7 @@ export default function DashboardBookingsClient({
                               }}
                               className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
                             >
-                              Mark Advance
+                              Collect Advance
                             </button>
                           )}
                         <button

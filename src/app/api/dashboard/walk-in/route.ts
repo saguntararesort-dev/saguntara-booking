@@ -101,8 +101,15 @@ export async function POST(request: Request) {
   const extraMattressTotalPaise = input.extraMattressQty * 50000 * nights;
   combinedRoomTotalPaise += extraMattressTotalPaise;
 
+  const isDirectWalkIn = input.bookingType === "DIRECT_WALK_IN";
   const advanceAmountPaise = Math.round(combinedRoomTotalPaise * 0.5);
-  const advancePaidPaise = input.collectHalfAdvance ? advanceAmountPaise : 0;
+  const advancePaidPaise =
+    !isDirectWalkIn && input.collectHalfAdvance ? advanceAmountPaise : 0;
+  const bookingStatus = isDirectWalkIn
+    ? "CHECKED_IN"
+    : input.collectHalfAdvance
+      ? "CONFIRMED"
+      : "PENDING_PAYMENT";
   const finalBalancePaise = Math.max(
     0,
     combinedRoomTotalPaise - advancePaidPaise
@@ -131,7 +138,7 @@ export async function POST(request: Request) {
       extra_mattress_qty: input.extraMattressQty,
       driver_stay_included: input.driverStayIncluded,
       security_deposit_paise: input.securityDepositPaise,
-      status: "CONFIRMED",
+      status: bookingStatus,
       source: input.source,
       room_total_paise: combinedRoomTotalPaise,
       advance_amount_paise: advanceAmountPaise,
@@ -165,7 +172,7 @@ export async function POST(request: Request) {
       check_out_date: input.checkOutDate,
       nightly_rate_paise: rb.nightly_rate_paise,
       selected_mode: rb.selected_mode,
-      status: "CONFIRMED" as const,
+      status: bookingStatus,
     }))
   );
 
