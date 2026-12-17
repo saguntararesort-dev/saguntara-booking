@@ -93,6 +93,9 @@ export const updateRoomSchema = z.object({
   defaultAcMode: z.enum(["AC", "NON_AC"]).optional(),
   searchKeywords: z.string().trim().max(200).regex(safeTextRegex).nullable().optional(),
   maxAdults: z.number().int().min(1).max(10).optional(),
+  extraAdultRatePaise: z.number().int().min(0).optional(),
+  bedType: z.enum(["KING", "QUEEN", "TWIN", "EXTRA_MATTRESS"]).optional(),
+  description: z.string().trim().max(500).regex(safeTextRegex).nullable().optional(),
   baseRatePaise: z.number().int().positive().optional(),
   weekendRatePaise: z.number().int().positive().nullable().optional(),
   allowAcSwitch: z.boolean().optional(),
@@ -152,6 +155,13 @@ export const toggleMenuItemSchema = z.object({
   showOnBookingSite: z.boolean().optional(),
   itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).nullable().optional(),
   nameEn: z.string().trim().min(2).max(120).regex(safeTextRegex).optional(),
+  category: z.enum(["FISH", "CHICKEN", "VEG", "MALVANI_NASHTA"]).optional(),
+  itemType: z.enum(["IN_HOUSE", "RETAIL", "OUTSOURCED"]).optional(),
+  cuisineType: z
+    .enum(["MALVANI_AUTHENTIC", "INDIAN", "CHINESE", "BEVERAGE", "OTHER"])
+    .nullable()
+    .optional(),
+  subCategory: z.string().trim().max(60).regex(safeTextRegex).nullable().optional(),
   unit: z
     .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "NIGHT"])
     .optional(),
@@ -171,6 +181,7 @@ export const deleteLockSchema = z.object({
   id: z.string().uuid(),
   confirmPhrase: z.string().trim().min(1).max(120),
   reason: z.string().trim().min(5).max(300).regex(safeTextRegex),
+  mode: z.enum(["HARD_DELETE", "ARCHIVE"]).optional(),
 });
 
 export const icalSyncSchema = z.object({
