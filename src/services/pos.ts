@@ -16,9 +16,12 @@ export type InvoiceTemplateId =
   | "WARM_KONKAN";
 
 export interface RoomChargeLine {
+  bookingRoomId?: string;
+  roomId?: string;
   roomNumber: string;
   roomName: string;
   selectedMode?: "AC" | "NON_AC";
+  status?: string;
   nights: number;
   nightlyRatePaise: number;
   totalPaise: number;
@@ -276,6 +279,42 @@ export function serializeCleanInvoice(params: {
     items: cleanItems,
     dayGroups,
     roomLines: params.roomLines,
+  };
+}
+
+export function calculateSplitCheckoutTotals(params: {
+  departingRooms: Array<{ nightlyRatePaise: number; checkInDate: string }>;
+  actualCheckOutDate: string;
+  assignedFoodTotalPaise: number;
+  sharedFoodSplitPaise?: number;
+}): {
+  actualNights: number;
+  departingRoomTotalPaise: number;
+  departingFoodTotalPaise: number;
+  departingGrandTotalPaise: number;
+} {
+  let departingRoomTotalPaise = 0;
+  let actualNights = 1;
+  for (const r of params.departingRooms) {
+    const nights = Math.max(
+      1,
+      Math.round(
+        (new Date(params.actualCheckOutDate).getTime() -
+          new Date(r.checkInDate).getTime()) /
+          86400000
+      ) || 1
+    );
+    actualNights = nights;
+    departingRoomTotalPaise += Math.max(0, r.nightlyRatePaise) * nights;
+  }
+  const departingFoodTotalPaise =
+    Math.max(0, params.assignedFoodTotalPaise) +
+    Math.max(0, params.sharedFoodSplitPaise ?? 0);
+  return {
+    actualNights,
+    departingRoomTotalPaise,
+    departingFoodTotalPaise,
+    departingGrandTotalPaise: departingRoomTotalPaise + departingFoodTotalPaise,
   };
 }
 
