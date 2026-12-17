@@ -39,6 +39,74 @@ export default function DashboardBookingsClient({
   const [bookings, setBookings] =
     useState<DashboardBookingRow[]>(initialBookings);
   const [pinTarget, setPinTarget] = useState<DashboardBookingRow | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [roomFilter, setRoomFilter] = useState("ALL");
+  const [advanceTarget, setAdvanceTarget] =
+    useState<DashboardBookingRow | null>(null);
+  const [advAmountRupees, setAdvAmountRupees] = useState("0");
+  const [advMode, setAdvMode] = useState<"UPI_QR" | "CASH" | "BANK_TRANSFER">(
+    "UPI_QR"
+  );
+  const [advUtr, setAdvUtr] = useState("");
+  const [advBusy, setAdvBusy] = useState(false);
+
+  const uniqueRooms = Array.from(
+    new Set(bookings.map((b) => b.room_number).filter(Boolean))
+  );
+
+  const filteredBookings = bookings.filter((b) => {
+    if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
+    if (roomFilter !== "ALL" && b.room_number !== roomFilter) return false;
+    const q = searchText.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      b.guest_name.toLowerCase().includes(q) ||
+      b.guest_phone.toLowerCase().includes(q) ||
+      b.booking_code.toLowerCase().includes(q)
+    );
+  });
+
+  function buildWhatsAppUrl(b: DashboardBookingRow) {
+    const cleanPhone = b.guest_phone.replace(/[^0-9]/g, "");
+    const phoneWithCountry =
+      cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const msg =
+      `Namaste ${b.guest_name}! Saguntara Homestay Booking ${b.booking_code} ` +
+      `(Room ${b.room_number} ${b.room_name}, ${formatDateDDMMYYYY(b.check_in_date)} to ${formatDateDDMMYYYY(b.check_out_date)}). ` +
+      `Status: ${b.status}. Advance Paid: ${formatInr(b.advance_paid_paise)}. Balance Due: ${formatInr(b.final_balance_paise)}.`;
+    return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(msg)}`;
+  }
+
+  async function submitManualAdvance(e: React.FormEvent) {
+    e.preventDefault();
+    if (!advanceTarget) return;
+    setAdvBusy(true);
+    try {
+      const res = await fetch(
+        `/api/dashboard/bookings/${advanceTarget.id}/advance`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amountPaise: Math.max(
+              100,
+              Math.round((Number(advAmountRupees) || 0) * 100)
+            ),
+            paymentMode: advMode,
+            utrNote: advUtr.trim() || undefined,
+          }),
+        }
+      );
+      if (res.ok) {
+        setAdvanceTarget(null);
+        setAdvUtr("");
+        router.refresh();
+      }
+    } finally {
+      setAdvBusy(false);
+    }
+  }
 
   useEffect(() => {
     setBookings(initialBookings);
@@ -95,8 +163,43 @@ export default function DashboardBookingsClient({
           Upcoming &amp; Active Bookings
         </h2>
         <span className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-          Click Make Bill on any booking to open its 1-Tap Food &amp; Room Folio
+          Search, collect advance, send WhatsApp, or click Make Bill
         </span>
+      </div>
+
+      {/* Instant Search & Filters */}
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <input
+          type="text"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          placeholder="Search by guest name, phone, or booking code..."
+          className="rounded-lg border border-stone-300 px-3 py-2 text-xs"
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-lg border border-stone-300 px-3 py-2 text-xs"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="PENDING_PAYMENT">Pending Advance</option>
+          <option value="CONFIRMED">Confirmed</option>
+          <option value="CHECKED_IN">Checked-In</option>
+          <option value="CHECKED_OUT">Checked-Out</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+        <select
+          value={roomFilter}
+          onChange={(e) => setRoomFilter(e.target.value)}
+          className="rounded-lg border border-stone-300 px-3 py-2 text-xs"
+        >
+          <option value="ALL">All Rooms</option>
+          {uniqueRooms.map((rn) => (
+            <option key={rn} value={rn}>
+              Room #{rn}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="mt-4 overflow-x-auto">
@@ -113,18 +216,17 @@ export default function DashboardBookingsClient({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E7E5E4] dark:divide-[#292524]">
-            {bookings.length === 0 ? (
+            {filteredBookings.length === 0 ? (
               <tr>
                 <td
                   colSpan={7}
                   className="px-3 py-8 text-center text-sm text-[#57534E] dark:text-[#A8A29E]"
                 >
-                  No bookings yet. Create a Walk-In booking above or wait for an
-                  online booking.
+                  No bookings match your search or filter.
                 </td>
               </tr>
             ) : (
-              bookings.map((b) => {
+              filteredBookings.map((b) => {
                 const hasDraftFood = b.food_total_paise > 0;
                 const actionLabel =
                   b.bill_status === "FINALIZED"
@@ -178,7 +280,7 @@ export default function DashboardBookingsClient({
                       {formatInr(b.final_balance_paise)}
                     </td>
                     <td className="px-3 py-3 text-right">
-                      <div className="flex justify-end gap-1.5">
+                      <div className="flex flex-wrap justify-end gap-1.5">
                         <Link
                           href={`/dashboard/bookings/${b.id}/bill`}
                           className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-bold transition ${
@@ -189,6 +291,33 @@ export default function DashboardBookingsClient({
                         >
                           {actionLabel}
                         </Link>
+                        <a
+                          href={buildWhatsAppUrl(b)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          WhatsApp
+                        </a>
+                        {b.final_balance_paise > 0 &&
+                          b.bill_status !== "FINALIZED" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdvanceTarget(b);
+                                setAdvAmountRupees(
+                                  String(
+                                    Math.round(
+                                      (b.room_total_paise * 0.5) / 100
+                                    ) || 500
+                                  )
+                                );
+                              }}
+                              className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                            >
+                              Mark Advance
+                            </button>
+                          )}
                         <button
                           type="button"
                           onClick={() => setPinTarget(b)}
@@ -205,6 +334,80 @@ export default function DashboardBookingsClient({
           </tbody>
         </table>
       </div>
+      {/* Manual UPI QR / Cash Advance Collected Modal */}
+      {advanceTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setAdvanceTarget(null)}
+        >
+          <form
+            onSubmit={submitManualAdvance}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h3 className="text-base font-bold text-stone-900">
+              Mark Advance Collected (Manual)
+            </h3>
+            <p className="text-xs text-stone-600">
+              {advanceTarget.booking_code} &middot; {advanceTarget.guest_name}
+            </p>
+            <label className="block text-xs font-medium text-stone-700">
+              Amount Received (INR)
+              <input
+                type="number"
+                min={1}
+                required
+                value={advAmountRupees}
+                onChange={(e) => setAdvAmountRupees(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-xs font-medium text-stone-700">
+              Payment Mode
+              <select
+                value={advMode}
+                onChange={(e) =>
+                  setAdvMode(
+                    e.target.value as "UPI_QR" | "CASH" | "BANK_TRANSFER"
+                  )
+                }
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              >
+                <option value="UPI_QR">UPI QR</option>
+                <option value="CASH">Cash</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-stone-700">
+              UTR / Reference Note (optional)
+              <input
+                type="text"
+                placeholder="e.g. GPay UTR 4321..."
+                value={advUtr}
+                onChange={(e) => setAdvUtr(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAdvanceTarget(null)}
+                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={advBusy}
+                className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-bold text-white"
+              >
+                {advBusy ? "Saving..." : "Confirm Booking"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <PinDeleteModal
         open={Boolean(pinTarget)}
         title="Delete Booking / Draft"

@@ -28,6 +28,7 @@ export default async function DashboardPage() {
       .select(
         "id, booking_code, guest_name, guest_phone, check_in_date, check_out_date, status, source, room_id, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, final_balance_paise, bill_status, updated_at, rooms(room_number, name)"
       )
+      .eq("is_archived", false)
       .order("check_in_date", { ascending: false })
       .limit(35),
     supabase
@@ -142,7 +143,7 @@ export default async function DashboardPage() {
         }))}
       />
 
-      <WalkInBookingForm rooms={allRooms} />
+      <WalkInBookingForm rooms={allRooms} bookedBlocks={tapeBlocks} />
 
       <DashboardBookingsClient
         initialBookings={allBookings.map((b): DashboardBookingRow => {

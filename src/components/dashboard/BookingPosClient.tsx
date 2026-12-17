@@ -51,11 +51,15 @@ export default function BookingPosClient({
 }: Props) {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
+  const priceInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   const [booking, setBooking] = useState<OfflineBookingRecord | null>(
     initialBooking
   );
   const [menu, setMenu] = useState<OfflineMenuRecord[]>(initialMenu);
+  const [activeTab, setActiveTab] = useState<
+    "ALL" | "FOOD" | "BEVERAGE" | "ROOMS"
+  >("ALL");
   const [items, setItems] = useState<DraftBillItem[]>(initialItems);
   const [extraChargesRupees, setExtraChargesRupees] = useState<string>(
     String((initialBooking?.extra_charges_paise ?? 0) / 100)
@@ -177,29 +181,50 @@ export default function BookingPosClient({
 
   const displayedGridItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return top24Menu;
-    return menu.filter(
+    const tabFiltered = menu.filter((m) => {
+      if (m.is_available === false) return false;
+      if (activeTab === "FOOD") return m.item_type !== "RETAIL";
+      if (activeTab === "BEVERAGE") {
+        return (
+          m.item_type === "RETAIL" ||
+          (m.item_code ?? "").startsWith("BV-") ||
+          (m.search_keywords ?? "").toLowerCase().includes("drink")
+        );
+      }
+      if (activeTab === "ROOMS") {
+        return (m.item_code ?? "").startsWith("RM-");
+      }
+      return true;
+    });
+
+    if (!q) {
+      return activeTab === "ALL" ? rankTop24MenuItems(tabFiltered) : tabFiltered;
+    }
+    return tabFiltered.filter(
       (m) =>
-        m.is_available !== false &&
-        (m.name_en.toLowerCase().includes(q) ||
-          m.name_mr.toLowerCase().includes(q) ||
-          m.name_hi.toLowerCase().includes(q) ||
-          m.category.toLowerCase().includes(q) ||
-          (m.barcode ?? "").toLowerCase().includes(q) ||
-          (m.search_keywords ?? "").toLowerCase().includes(q) ||
-          m.id.toLowerCase().includes(q))
+        m.name_en.toLowerCase().includes(q) ||
+        m.name_mr.toLowerCase().includes(q) ||
+        m.name_hi.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q) ||
+        (m.item_code ?? "").toLowerCase().includes(q) ||
+        (m.barcode ?? "").toLowerCase().includes(q) ||
+        (m.search_keywords ?? "").toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q)
     );
-  }, [menu, searchQuery, top24Menu]);
+  }, [activeTab, menu, searchQuery]);
 
   const addMenuItemToBill = useCallback((item: OfflineMenuRecord) => {
     setStatusMsg(null);
+    let targetFocusIdx = -1;
     setItems((prev) => {
       const idx = prev.findIndex((p) => p.menuItemId === item.id);
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+        targetFocusIdx = idx;
         return next;
       }
+      targetFocusIdx = prev.length;
       return [
         ...prev,
         {
@@ -210,6 +235,17 @@ export default function BookingPosClient({
         },
       ];
     });
+
+    // Auto-focus unit price input when adding 0-price items like BV-CD-01 (Cold Drink)
+    if (item.price_paise === 0) {
+      setTimeout(() => {
+        const el = priceInputRefs.current[targetFocusIdx];
+        if (el) {
+          el.focus();
+          el.select();
+        }
+      }, 30);
+    }
   }, []);
 
   function addCookingServiceToBill() {
@@ -542,10 +578,36 @@ export default function BookingPosClient({
     router,
   ]);
 
-  // Keyboard hotkeys: F2 or / (Search), Ctrl+S (Save Draft), F8 (Cash Paid & Print), F7 (Online Checkout)
+  const handleSendWhatsAppBill = useCallback(() => {
+    if (!booking) return;
+    const cleanPhone = booking.guest_phone.replace(/[^0-9]/g, "");
+    const phoneWithCountry =
+      cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const lines = items
+      .map(
+        (it) =>
+          `• ${it.itemName}${it.isCookingService && it.weightKg ? ` (${it.weightKg}kg)` : ` x${it.quantity}`}: ${formatInr(it.isCookingService && it.weightKg ? Math.round(it.weightKg * it.unitPricePaise) : it.quantity * it.unitPricePaise)}`
+      )
+      .join("\n");
+    const msg =
+      `Namaste ${booking.guest_name}! Saguntara Homestay Bill (${booking.booking_code})\n` +
+      `Room: ${booking.room_number} (${booking.room_name})\n` +
+      `Room Charges: ${formatInr(folio.roomTotalPaise)}\n` +
+      (lines ? `Food & Items:\n${lines}\n` : "") +
+      `Advance Paid: -${formatInr(folio.advancePaidPaise)}\n` +
+      `Balance Due: ${formatInr(folio.baseBalanceDuePaise)}`;
+    window.open(
+      `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(msg)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }, [booking, folio.advancePaidPaise, folio.baseBalanceDuePaise, folio.roomTotalPaise, items]);
+
+  // Keyboard hotkeys: F2/Search, Enter/Add top item, F4/Edit last price, F7/Save Draft, F8/Cash & Print, F9/WhatsApp, Esc/Clear
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
+      const isSearchFocused = target === searchRef.current;
       const isTyping =
         target &&
         (target.tagName === "INPUT" ||
@@ -555,21 +617,45 @@ export default function BookingPosClient({
       if (e.key === "F2" || (e.key === "/" && !isTyping)) {
         e.preventDefault();
         searchRef.current?.focus();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      } else if (e.key === "Enter" && isSearchFocused && displayedGridItems[0]) {
+        e.preventDefault();
+        addMenuItemToBill(displayedGridItems[0]);
+      } else if (e.key === "F4") {
+        e.preventDefault();
+        const lastIdx = items.length - 1;
+        if (lastIdx >= 0 && priceInputRefs.current[lastIdx]) {
+          priceInputRefs.current[lastIdx]?.focus();
+          priceInputRefs.current[lastIdx]?.select();
+        }
+      } else if (
+        e.key === "F7" ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s")
+      ) {
         e.preventDefault();
         void handleSaveDraft();
       } else if (e.key === "F8") {
         e.preventDefault();
         void handleFinalizeCashAndPrint();
-      } else if (e.key === "F7") {
+      } else if (e.key === "F9") {
         e.preventDefault();
-        void handleRazorpayCheckout();
+        handleSendWhatsAppBill();
+      } else if (e.key === "Escape") {
+        setSearchQuery("");
+        setInvoice(null);
+        setShowStayEditor(false);
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleFinalizeCashAndPrint, handleRazorpayCheckout, handleSaveDraft]);
+  }, [
+    addMenuItemToBill,
+    displayedGridItems,
+    handleFinalizeCashAndPrint,
+    handleSaveDraft,
+    handleSendWhatsAppBill,
+    items.length,
+  ]);
 
   if (!booking) {
     return (
@@ -597,10 +683,13 @@ export default function BookingPosClient({
           &larr; Back to Operations &amp; Walk-Ins
         </Link>
         <div className="flex flex-wrap gap-2 text-[11px] font-mono text-stone-500">
-          <span>[F2 / /] Search</span>
-          <span>[Ctrl+S] Save Draft</span>
+          <span>[F2] Search</span>
+          <span>[Enter] Add</span>
+          <span>[F4] Edit Price</span>
+          <span>[F7] Hold/Save</span>
           <span>[F8] Cash &amp; Print</span>
-          <span>[F7] Razorpay</span>
+          <span>[F9] WhatsApp</span>
+          <span>[Esc] Clear</span>
         </div>
       </div>
 
@@ -621,12 +710,30 @@ export default function BookingPosClient({
             </span>
           </div>
 
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-amber-800">
-              {searchQuery.trim()
-                ? `Search Results (${displayedGridItems.length})`
-                : "Top-24 Fast-Tap Counter Grid (1-Tap Add)"}
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["ALL", "All"],
+                  ["FOOD", "Food"],
+                  ["BEVERAGE", "Beverage"],
+                  ["ROOMS", "Rooms"],
+                ] as const
+              ).map(([tabKey, tabLabel]) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  onClick={() => setActiveTab(tabKey)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    activeTab === tabKey
+                      ? "bg-amber-800 text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  }`}
+                >
+                  {tabLabel}
+                </button>
+              ))}
+            </div>
             {searchQuery.trim() && (
               <button
                 type="button"
@@ -909,6 +1016,9 @@ export default function BookingPosClient({
                           {item.isCookingService ? "₹/kg" : "₹"}
                         </span>
                         <input
+                          ref={(el) => {
+                            priceInputRefs.current[idx] = el;
+                          }}
                           type="number"
                           min={0}
                           aria-label={`Unit price for ${item.itemName}`}
@@ -1036,19 +1146,55 @@ export default function BookingPosClient({
               </button>
             </div>
 
-            <button
-              type="button"
-              disabled={busy || !online || folio.baseBalanceDuePaise <= 0}
-              title={!online ? "Requires internet connection" : undefined}
-              onClick={() => void handleRazorpayCheckout()}
-              className="w-full rounded-xl bg-amber-800 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {online
-                ? `Online / Razorpay Checkout (${formatInr(splitPreview.onlineGrossUp.grossAmountPaise)}) [F7]`
-                : "Online / Razorpay Checkout (Requires internet connection)"}
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={busy || !online || folio.baseBalanceDuePaise <= 0}
+                title={!online ? "Requires internet connection" : undefined}
+                onClick={() => void handleRazorpayCheckout()}
+                className="rounded-xl bg-amber-800 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {online
+                  ? `Razorpay (${formatInr(splitPreview.onlineGrossUp.grossAmountPaise)})`
+                  : "Razorpay (Offline)"}
+              </button>
+              <button
+                type="button"
+                onClick={handleSendWhatsAppBill}
+                className="rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+              >
+                WhatsApp Bill (F9)
+              </button>
+            </div>
           </div>
         </aside>
+      </div>
+
+      {/* Mobile Sticky Bottom Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-2 border-t border-stone-200 bg-white px-4 py-2.5 shadow-lg lg:hidden print:hidden">
+        <div>
+          <span className="block text-[10px] text-stone-500">Balance Due</span>
+          <span className="font-mono text-base font-extrabold text-emerald-700">
+            {formatInr(folio.baseBalanceDuePaise)}
+          </span>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleSaveDraft()}
+            className="rounded-lg bg-stone-200 px-3 py-2 text-xs font-bold text-stone-800"
+          >
+            Save Bill
+          </button>
+          <button
+            type="button"
+            onClick={handleSendWhatsAppBill}
+            className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"
+          >
+            WhatsApp
+          </button>
+        </div>
       </div>
 
       {/* Printable Clean Customer Invoice Modal (A4 or 80mm Thermal) */}

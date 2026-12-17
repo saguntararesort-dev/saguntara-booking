@@ -555,6 +555,8 @@ export type Database = {
           low_stock_limit: number;
           supplier_name: string | null;
           barcode: string | null;
+          item_code: string | null;
+          is_price_editable: boolean;
           search_keywords: string | null;
           sub_category: string | null;
           prep_time_mins: number;
@@ -586,6 +588,8 @@ export type Database = {
           low_stock_limit?: number;
           supplier_name?: string | null;
           barcode?: string | null;
+          item_code?: string | null;
+          is_price_editable?: boolean;
           search_keywords?: string | null;
           sub_category?: string | null;
           prep_time_mins?: number;
@@ -617,6 +621,8 @@ export type Database = {
           low_stock_limit?: number;
           supplier_name?: string | null;
           barcode?: string | null;
+          item_code?: string | null;
+          is_price_editable?: boolean;
           search_keywords?: string | null;
           sub_category?: string | null;
           prep_time_mins?: number;
