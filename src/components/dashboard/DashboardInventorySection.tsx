@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  buildFoodAutoFill,
+  buildRoomAutoFill,
+  nextIncrementedCode,
+} from "@/lib/inventory-autofill";
 
 export interface DashboardRoomItem {
   id: string;
@@ -15,7 +20,10 @@ export interface DashboardRoomItem {
   base_rate_paise: number;
   allow_ac_switch: boolean;
   non_ac_rate_paise: number | null;
+  extra_adult_rate_paise: number;
   max_adults: number;
+  bed_type: "KING" | "QUEEN" | "TWIN" | "EXTRA_MATTRESS";
+  description: string | null;
   search_keywords: string | null;
   is_active: boolean;
 }
@@ -27,8 +35,25 @@ export interface DashboardMenuItem {
   name_en: string;
   category: "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA";
   item_type: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
-  cuisine_type: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
-  unit: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+  cuisine_type:
+    | "MALVANI_AUTHENTIC"
+    | "INDIAN"
+    | "CHINESE"
+    | "BEVERAGE"
+    | "OTHER"
+    | null;
+  sub_category: string | null;
+  unit:
+    | "PLATE"
+    | "BOTTLE"
+    | "CAN"
+    | "PIECE"
+    | "PACK"
+    | "KG"
+    | "LITER"
+    | "GLASS"
+    | "THALI"
+    | "NIGHT";
   pieces_or_portion: string | null;
   price_paise: number;
   manual_price_on_bill: boolean;
@@ -38,7 +63,16 @@ export interface DashboardMenuItem {
 }
 
 type FilterTab = "ALL" | "ROOM" | "FOOD" | "BEVERAGE" | "ADDON";
-type AddCategory = "ROOM" | "FOOD" | "BEVERAGE" | "ADDON";
+type DrawerCategory = "ROOM" | "FOOD" | "BEVERAGE" | "ADDON";
+type DrawerMode = "CREATE" | "EDIT" | "DUPLICATE";
+type DietType = "VEG" | "NON_VEG" | "BEVERAGE";
+
+interface DeleteTarget {
+  kind: "ROOM" | "MENU";
+  id: string;
+  name: string;
+  code: string;
+}
 
 export default function DashboardInventorySection({
   homestayId,
@@ -52,51 +86,89 @@ export default function DashboardInventorySection({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
   const [search, setSearch] = useState("");
-  const [showAddForm, setShowAddForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
-  // Add Form State
-  const [addCat, setAddCat] = useState<AddCategory>("FOOD");
-  const [addCode, setAddCode] = useState("FD-");
-  const [addName, setAddName] = useState("");
-  const [addKeywords, setAddKeywords] = useState("");
-  // Room fields
-  const [addRoomNumber, setAddRoomNumber] = useState("");
-  const [addRoomCat, setAddRoomCat] = useState<"Standard" | "Deluxe" | "Family" | "Cottage">("Standard");
-  const [addMaxGuests, setAddMaxGuests] = useState("3");
-  const [addDefaultAc, setAddDefaultAc] = useState<"AC" | "NON_AC">("AC");
-  const [addAcRate, setAddAcRate] = useState("1800");
-  const [addNonAcRate, setAddNonAcRate] = useState("1200");
-  // Food/Beverage fields
-  const [addUnit, setAddUnit] = useState<"PLATE" | "BOTTLE" | "GLASS" | "THALI" | "PIECE" | "PACK" | "KG">("PLATE");
-  const [addPortion, setAddPortion] = useState("");
-  const [addFoodType, setAddFoodType] = useState<"VEG" | "CHICKEN" | "FISH" | "MALVANI_NASHTA">("VEG");
-  const [addBasePrice, setAddBasePrice] = useState("100");
-  const [addManualPrice, setAddManualPrice] = useState(false);
-  const [addBusy, setAddBusy] = useState(false);
+  // Slide-over Drawer state
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<DrawerMode>("CREATE");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [drawerCat, setDrawerCat] = useState<DrawerCategory>("FOOD");
+  const [formCode, setFormCode] = useState("FD-");
+  const [formName, setFormName] = useState("");
+  const [formKeywords, setFormKeywords] = useState("");
+  const [manualCodeTouched, setManualCodeTouched] = useState(false);
+  const [manualNameTouched, setManualNameTouched] = useState(false);
+  const [manualKeywordsTouched, setManualKeywordsTouched] = useState(false);
+
+  // Room Drawer fields
+  const [formRoomNumber, setFormRoomNumber] = useState("");
+  const [formRoomCat, setFormRoomCat] = useState<
+    "Standard" | "Deluxe" | "Family" | "Cottage"
+  >("Standard");
+  const [formMaxGuests, setFormMaxGuests] = useState("3");
+  const [formDefaultAc, setFormDefaultAc] = useState<"AC" | "NON_AC">("AC");
+  const [formAcRate, setFormAcRate] = useState("1800");
+  const [formNonAcRate, setFormNonAcRate] = useState("1200");
+  const [formExtraGuestRate, setFormExtraGuestRate] = useState("500");
+  const [formBedType, setFormBedType] = useState<
+    "KING" | "QUEEN" | "TWIN" | "EXTRA_MATTRESS"
+  >("QUEEN");
+  const [formBedNote, setFormBedNote] = useState("1 Double Bed");
+
+  // Food / Beverage Drawer fields
+  const [formDietType, setFormDietType] = useState<DietType>("VEG");
+  const [formSubCategory, setFormSubCategory] = useState("Thali");
+  const [formUnit, setFormUnit] = useState<
+    "PLATE" | "THALI" | "PIECE" | "GLASS" | "BOTTLE"
+  >("PLATE");
+  const [formPortion, setFormPortion] = useState("");
+  const [formBasePrice, setFormBasePrice] = useState("100");
+  const [formManualPrice, setFormManualPrice] = useState(false);
+  const [drawerBusy, setDrawerBusy] = useState(false);
 
   // Inline Edits State
   const [roomEdits, setRoomEdits] = useState<
-    Record<string, { acRupees: string; nonAcRupees: string; defaultAcMode: "AC" | "NON_AC"; isActive: boolean }>
+    Record<
+      string,
+      {
+        acRupees: string;
+        nonAcRupees: string;
+        defaultAcMode: "AC" | "NON_AC";
+        isActive: boolean;
+      }
+    >
   >({});
   const [menuEdits, setMenuEdits] = useState<
     Record<string, { priceRupees: string; isAvailable: boolean }>
   >({});
 
-  function handleSelectAddCategory(cat: AddCategory) {
-    setAddCat(cat);
-    const prefix =
-      cat === "ROOM" ? "RM-" : cat === "BEVERAGE" ? "BV-" : cat === "ADDON" ? "AD-" : "FD-";
-    setAddCode(prefix);
-    if (cat === "BEVERAGE") {
-      setAddUnit("BOTTLE");
-    } else if (cat === "FOOD") {
-      setAddUnit("PLATE");
-    } else {
-      setAddUnit("PIECE");
+  // Safe Delete Confirmation Modal state
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleteChecking, setDeleteChecking] = useState(false);
+  const [deleteLinkedCount, setDeleteLinkedCount] = useState(0);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDrawerOpen(false);
+        setDeleteTarget(null);
+      }
     }
-  }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const allExistingCodes = useMemo(() => {
+    return [
+      ...rooms.map((r) => r.item_code || `RM-${r.room_number}`),
+      ...menuItems.map((m) => m.item_code).filter((c): c is string => Boolean(c)),
+    ];
+  }, [rooms, menuItems]);
 
   function classifyMenuItem(m: DashboardMenuItem): "FOOD" | "BEVERAGE" | "ADDON" {
     if (
@@ -112,6 +184,340 @@ export default function DashboardInventorySection({
       return "ADDON";
     }
     return "FOOD";
+  }
+
+  function inferDietType(m: DashboardMenuItem): DietType {
+    if (classifyMenuItem(m) === "BEVERAGE") return "BEVERAGE";
+    if (m.category === "FISH" || m.category === "CHICKEN") return "NON_VEG";
+    return "VEG";
+  }
+
+  function openCreateDrawer(cat: DrawerCategory = "FOOD") {
+    setDrawerMode("CREATE");
+    setEditingId(null);
+    setDrawerCat(cat);
+    setManualCodeTouched(false);
+    setManualNameTouched(false);
+    setManualKeywordsTouched(false);
+    setFormCode(
+      cat === "ROOM"
+        ? "RM-"
+        : cat === "BEVERAGE"
+          ? "BV-"
+          : cat === "ADDON"
+            ? "AD-"
+            : "FD-"
+    );
+    setFormName("");
+    setFormKeywords("");
+    setFormRoomNumber("");
+    setFormRoomCat("Standard");
+    setFormMaxGuests("3");
+    setFormDefaultAc("AC");
+    setFormAcRate("1800");
+    setFormNonAcRate("1200");
+    setFormExtraGuestRate("500");
+    setFormBedType("QUEEN");
+    setFormBedNote("1 Double Bed");
+    setFormDietType(cat === "BEVERAGE" ? "BEVERAGE" : "VEG");
+    setFormSubCategory(cat === "BEVERAGE" ? "Drinks" : "Thali");
+    setFormUnit(cat === "BEVERAGE" ? "BOTTLE" : "PLATE");
+    setFormPortion("");
+    setFormBasePrice("100");
+    setFormManualPrice(false);
+    setDrawerOpen(true);
+  }
+
+  function openRoomDrawer(r: DashboardRoomItem, mode: "EDIT" | "DUPLICATE") {
+    setDrawerMode(mode);
+    setEditingId(mode === "EDIT" ? r.id : null);
+    setDrawerCat("ROOM");
+    setManualCodeTouched(true);
+    setManualNameTouched(true);
+    setManualKeywordsTouched(true);
+
+    const baseRoomNum = r.room_number;
+    const nextRoomNum =
+      mode === "DUPLICATE"
+        ? nextIncrementedCode(baseRoomNum, rooms.map((x) => x.room_number))
+        : baseRoomNum;
+    const nextCode =
+      mode === "DUPLICATE"
+        ? nextIncrementedCode(
+            r.item_code || `RM-${r.room_number}`,
+            allExistingCodes
+          )
+        : r.item_code || `RM-${r.room_number}`;
+
+    setFormRoomNumber(nextRoomNum);
+    setFormCode(nextCode);
+    setFormName(mode === "DUPLICATE" ? `Room ${nextRoomNum}` : r.name);
+    setFormKeywords(
+      mode === "DUPLICATE"
+        ? buildRoomAutoFill(nextRoomNum).searchKeywords
+        : r.search_keywords ?? ""
+    );
+    setFormRoomCat(r.room_category ?? "Standard");
+    setFormMaxGuests(String(r.max_adults ?? 3));
+    setFormDefaultAc(r.default_ac_mode ?? "AC");
+    setFormAcRate(String(Math.round(r.base_rate_paise / 100)));
+    setFormNonAcRate(
+      String(Math.round((r.non_ac_rate_paise ?? r.base_rate_paise) / 100))
+    );
+    setFormExtraGuestRate(
+      String(Math.round((r.extra_adult_rate_paise ?? 0) / 100))
+    );
+    setFormBedType(r.bed_type ?? "QUEEN");
+    setFormBedNote(r.description ?? "1 Double Bed");
+    setDrawerOpen(true);
+  }
+
+  function openMenuDrawer(m: DashboardMenuItem, mode: "EDIT" | "DUPLICATE") {
+    const cat = classifyMenuItem(m);
+    setDrawerMode(mode);
+    setEditingId(mode === "EDIT" ? m.id : null);
+    setDrawerCat(cat);
+    setManualCodeTouched(true);
+    setManualNameTouched(true);
+    setManualKeywordsTouched(true);
+
+    const nextCode =
+      mode === "DUPLICATE"
+        ? nextIncrementedCode(
+            m.item_code || (cat === "BEVERAGE" ? "BV-01" : "FD-01"),
+            allExistingCodes
+          )
+        : m.item_code ?? "";
+
+    setFormCode(nextCode);
+    setFormName(mode === "DUPLICATE" ? `${m.name_en} Copy` : m.name_en);
+    setFormKeywords(m.search_keywords ?? "");
+    setFormDietType(inferDietType(m));
+    setFormSubCategory(
+      m.sub_category || (cat === "BEVERAGE" ? "Drinks" : "Thali")
+    );
+    const validUnits = ["PLATE", "THALI", "PIECE", "GLASS", "BOTTLE"] as const;
+    const matchedUnit = validUnits.includes(
+      m.unit as (typeof validUnits)[number]
+    )
+      ? (m.unit as (typeof validUnits)[number])
+      : "PLATE";
+    setFormUnit(matchedUnit);
+    setFormPortion(m.pieces_or_portion ?? "");
+    setFormBasePrice(String(Math.round(m.price_paise / 100)));
+    setFormManualPrice(m.manual_price_on_bill);
+    setDrawerOpen(true);
+  }
+
+  function handleRoomNumberChange(val: string) {
+    setFormRoomNumber(val);
+    if (drawerMode === "CREATE" && drawerCat === "ROOM") {
+      const auto = buildRoomAutoFill(val);
+      if (!manualCodeTouched) setFormCode(auto.itemCode);
+      if (!manualNameTouched) setFormName(auto.name);
+      if (!manualKeywordsTouched) setFormKeywords(auto.searchKeywords);
+    }
+  }
+
+  function handleDisplayNameChange(val: string) {
+    setFormName(val);
+    setManualNameTouched(true);
+    if (drawerMode === "CREATE" && drawerCat !== "ROOM") {
+      const auto = buildFoodAutoFill(val, drawerCat, allExistingCodes);
+      if (!manualCodeTouched) setFormCode(auto.itemCode);
+      if (!manualKeywordsTouched) setFormKeywords(auto.searchKeywords);
+    }
+  }
+
+  async function handleDrawerSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setDrawerBusy(true);
+    setToast(null);
+    try {
+      if (drawerCat === "ROOM") {
+        const isEdit = drawerMode === "EDIT" && editingId;
+        const payload = {
+          ...(isEdit ? { roomId: editingId } : { homestayId }),
+          itemCode: formCode.trim() || undefined,
+          name: formName.trim() || `Room ${formRoomNumber.trim()}`,
+          roomNumber: formRoomNumber.trim(),
+          category: formDefaultAc,
+          roomCategory: formRoomCat,
+          defaultAcMode: formDefaultAc,
+          maxAdults: Math.max(1, Number(formMaxGuests) || 2),
+          ...(isEdit ? {} : { maxChildren: 2 }),
+          baseRatePaise: Math.max(
+            100,
+            Math.round((Number(formAcRate) || 1800) * 100)
+          ),
+          allowAcSwitch: true,
+          nonAcRatePaise: Math.max(
+            100,
+            Math.round((Number(formNonAcRate) || 1200) * 100)
+          ),
+          extraAdultRatePaise: Math.max(
+            0,
+            Math.round((Number(formExtraGuestRate) || 0) * 100)
+          ),
+          bedType: formBedType,
+          description: formBedNote.trim() || undefined,
+          searchKeywords: formKeywords.trim() || undefined,
+        };
+        const res = await fetch("/api/dashboard/settings/rooms", {
+          method: isEdit ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setToast(data.error ?? "Failed to save room");
+          return;
+        }
+        setToast(
+          isEdit
+            ? `Updated ${formName.trim()} in catalog.`
+            : `Added ${formName.trim()} to catalog.`
+        );
+      } else {
+        const isEdit = drawerMode === "EDIT" && editingId;
+        const mappedCategory =
+          formDietType === "NON_VEG"
+            ? formName.toLowerCase().includes("chicken")
+              ? "CHICKEN"
+              : "FISH"
+            : formSubCategory === "Breakfast"
+              ? "MALVANI_NASHTA"
+              : "VEG";
+        const mappedCuisine =
+          formDietType === "BEVERAGE" || drawerCat === "BEVERAGE"
+            ? "BEVERAGE"
+            : "MALVANI_AUTHENTIC";
+        const mappedItemType =
+          formDietType === "BEVERAGE" || drawerCat === "BEVERAGE"
+            ? "RETAIL"
+            : "IN_HOUSE";
+
+        const payload = isEdit
+          ? {
+              menuItemId: editingId,
+              itemCode: formCode.trim() || null,
+              nameEn: formName.trim(),
+              category: mappedCategory,
+              itemType: mappedItemType,
+              cuisineType: mappedCuisine,
+              subCategory: formSubCategory || null,
+              unit: formUnit,
+              piecesOrPortion: formPortion.trim() || null,
+              pricePaise: formManualPrice
+                ? 0
+                : Math.max(0, Math.round((Number(formBasePrice) || 0) * 100)),
+              manualPriceOnBill: formManualPrice || Number(formBasePrice) === 0,
+              searchKeywords: formKeywords.trim() || null,
+            }
+          : {
+              homestayId,
+              itemCode: formCode.trim() || undefined,
+              nameEn: formName.trim(),
+              nameHi: formName.trim(),
+              nameMr: formName.trim(),
+              category: mappedCategory,
+              itemType: mappedItemType,
+              cuisineType: mappedCuisine,
+              subCategory: formSubCategory || undefined,
+              unit: formUnit,
+              piecesOrPortion: formPortion.trim() || undefined,
+              pricePaise: formManualPrice
+                ? 0
+                : Math.max(0, Math.round((Number(formBasePrice) || 0) * 100)),
+              manualPriceOnBill: formManualPrice || Number(formBasePrice) === 0,
+              isPriceEditable: true,
+              searchKeywords: formKeywords.trim() || undefined,
+              showOnBookingSite: drawerCat === "FOOD",
+            };
+
+        const res = await fetch("/api/dashboard/settings/menu", {
+          method: isEdit ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setToast(data.error ?? "Failed to save catalog item");
+          return;
+        }
+        setToast(
+          isEdit
+            ? `Updated ${formName.trim()} in catalog.`
+            : `Added ${formName.trim()} to catalog.`
+        );
+      }
+
+      setDrawerOpen(false);
+      router.refresh();
+    } finally {
+      setDrawerBusy(false);
+    }
+  }
+
+  async function openSafeDeleteModal(target: DeleteTarget) {
+    setDeleteTarget(target);
+    setDeletePhrase("");
+    setDeleteReason("");
+    setDeleteError(null);
+    setDeleteLinkedCount(0);
+    setDeleteChecking(true);
+    try {
+      const endpoint =
+        target.kind === "ROOM"
+          ? `/api/dashboard/settings/rooms?checkLinkedId=${target.id}`
+          : `/api/dashboard/settings/menu?checkLinkedId=${target.id}`;
+      const res = await fetch(endpoint);
+      if (res.ok) {
+        const data = await res.json();
+        setDeleteLinkedCount(Number(data.linkedCount ?? 0));
+      }
+    } finally {
+      setDeleteChecking(false);
+    }
+  }
+
+  async function executeSafeDelete(mode: "HARD_DELETE" | "ARCHIVE") {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      const endpoint =
+        deleteTarget.kind === "ROOM"
+          ? "/api/dashboard/settings/rooms"
+          : "/api/dashboard/settings/menu";
+      const res = await fetch(endpoint, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: deleteTarget.id,
+          confirmPhrase: deletePhrase,
+          reason: deleteReason,
+          mode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 409 && data.linkedCount) {
+          setDeleteLinkedCount(Number(data.linkedCount));
+        }
+        setDeleteError(data.error ?? "Action blocked");
+        return;
+      }
+      setToast(
+        mode === "ARCHIVE" || deleteLinkedCount > 0
+          ? `Archived ${deleteTarget.name} (kept historical records intact).`
+          : `Permanently deleted ${deleteTarget.name}.`
+      );
+      setDeleteTarget(null);
+      router.refresh();
+    } finally {
+      setDeleteBusy(false);
+    }
   }
 
   const filteredRooms = useMemo(() => {
@@ -138,96 +544,23 @@ export default function DashboardInventorySection({
         m.name_en.toLowerCase().includes(q) ||
         (m.item_code ?? "").toLowerCase().includes(q) ||
         (m.search_keywords ?? "").toLowerCase().includes(q) ||
-        (m.pieces_or_portion ?? "").toLowerCase().includes(q)
+        (m.pieces_or_portion ?? "").toLowerCase().includes(q) ||
+        (m.sub_category ?? "").toLowerCase().includes(q)
       );
     });
   }, [menuItems, activeTab, search]);
 
-  async function handleCreateSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setAddBusy(true);
-    setToast(null);
-    try {
-      if (addCat === "ROOM") {
-        const res = await fetch("/api/dashboard/settings/rooms", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            homestayId,
-            itemCode: addCode.trim() || undefined,
-            name: addName.trim() || `Room ${addRoomNumber.trim()}`,
-            roomNumber: addRoomNumber.trim(),
-            category: addDefaultAc,
-            roomCategory: addRoomCat,
-            defaultAcMode: addDefaultAc,
-            maxAdults: Math.max(1, Number(addMaxGuests) || 2),
-            maxChildren: 2,
-            baseRatePaise: Math.max(100, Math.round((Number(addAcRate) || 1800) * 100)),
-            allowAcSwitch: true,
-            nonAcRatePaise: Math.max(100, Math.round((Number(addNonAcRate) || 1200) * 100)),
-            searchKeywords: addKeywords.trim() || undefined,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setToast(data.error ?? "Failed to add room");
-          return;
-        }
-        setToast(`Room ${addRoomNumber} added to inventory.`);
-      } else {
-        const res = await fetch("/api/dashboard/settings/menu", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            homestayId,
-            itemCode: addCode.trim() || undefined,
-            nameEn: addName.trim(),
-            nameHi: addName.trim(),
-            nameMr: addName.trim(),
-            category: addFoodType,
-            itemType: addCat === "BEVERAGE" ? "RETAIL" : "IN_HOUSE",
-            cuisineType: addCat === "BEVERAGE" ? "BEVERAGE" : "MALVANI_AUTHENTIC",
-            unit: addUnit,
-            piecesOrPortion: addPortion.trim() || undefined,
-            pricePaise: addManualPrice ? 0 : Math.max(0, Math.round((Number(addBasePrice) || 0) * 100)),
-            manualPriceOnBill: addManualPrice || Number(addBasePrice) === 0,
-            isPriceEditable: true,
-            searchKeywords: addKeywords.trim() || undefined,
-            showOnBookingSite: addCat === "FOOD",
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setToast(data.error ?? "Failed to add item");
-          return;
-        }
-        setToast(`${addName.trim()} added to catalog.`);
-      }
-      setAddName("");
-      setAddRoomNumber("");
-      setAddKeywords("");
-      setAddPortion("");
-      setShowAddForm(false);
-      router.refresh();
-    } finally {
-      setAddBusy(false);
-    }
-  }
-
   async function saveRoomInline(r: DashboardRoomItem) {
     const edit = roomEdits[r.id];
+    if (!edit) return;
     const acPaise = Math.max(
       100,
-      Math.round((Number(edit?.acRupees ?? r.base_rate_paise / 100) || 100) * 100)
+      Math.round((Number(edit.acRupees) || 100) * 100)
     );
     const nonAcPaise = Math.max(
       100,
-      Math.round(
-        (Number(edit?.nonAcRupees ?? (r.non_ac_rate_paise ?? r.base_rate_paise) / 100) || 100) * 100
-      )
+      Math.round((Number(edit.nonAcRupees) || 100) * 100)
     );
-    const defaultAcMode = edit?.defaultAcMode ?? r.default_ac_mode;
-    const isActive = edit?.isActive ?? r.is_active;
 
     setSavingId(r.id);
     try {
@@ -239,11 +572,16 @@ export default function DashboardInventorySection({
           baseRatePaise: acPaise,
           nonAcRatePaise: nonAcPaise,
           allowAcSwitch: true,
-          defaultAcMode,
-          isActive,
+          defaultAcMode: edit.defaultAcMode,
+          isActive: edit.isActive,
         }),
       });
       if (res.ok) {
+        setRoomEdits((prev) => {
+          const next = { ...prev };
+          delete next[r.id];
+          return next;
+        });
         setToast(`Saved ${r.item_code || r.room_number} rates & mode.`);
         router.refresh();
       } else {
@@ -257,11 +595,11 @@ export default function DashboardInventorySection({
 
   async function saveMenuInline(m: DashboardMenuItem) {
     const edit = menuEdits[m.id];
+    if (!edit) return;
     const pricePaise = Math.max(
       0,
-      Math.round((Number(edit?.priceRupees ?? m.price_paise / 100) || 0) * 100)
+      Math.round((Number(edit.priceRupees) || 0) * 100)
     );
-    const isAvailable = edit?.isAvailable ?? m.is_available;
 
     setSavingId(m.id);
     try {
@@ -271,10 +609,15 @@ export default function DashboardInventorySection({
         body: JSON.stringify({
           menuItemId: m.id,
           pricePaise,
-          isAvailable,
+          isAvailable: edit.isAvailable,
         }),
       });
       if (res.ok) {
+        setMenuEdits((prev) => {
+          const next = { ...prev };
+          delete next[m.id];
+          return next;
+        });
         setToast(`Saved ${m.item_code || m.name_en}.`);
         router.refresh();
       } else {
@@ -294,15 +637,25 @@ export default function DashboardInventorySection({
             Inventory &amp; Menu Catalog
           </h2>
           <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-            Inline edit AC/Non-AC room rates, food/beverage prices, and active status.
+            Inline edit rates/status or use the Slide-Over Drawer for full Edit, Duplicate &amp; Safe Delete.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setShowAddForm((prev) => !prev)}
+          onClick={() =>
+            openCreateDrawer(
+              activeTab === "ROOM"
+                ? "ROOM"
+                : activeTab === "BEVERAGE"
+                  ? "BEVERAGE"
+                  : activeTab === "ADDON"
+                    ? "ADDON"
+                    : "FOOD"
+            )
+          }
           className="rounded-lg bg-[#92400E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#B45309] dark:bg-[#F59E0B] dark:text-[#291300]"
         >
-          {showAddForm ? "Close Form" : "+ Add Room / Item"}
+          + Add Room / Item
         </button>
       </div>
 
@@ -310,223 +663,6 @@ export default function DashboardInventorySection({
         <div className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
           {toast}
         </div>
-      )}
-
-      {showAddForm && (
-        <form
-          onSubmit={handleCreateSubmit}
-          className="mt-4 space-y-3 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] p-4 dark:border-[#292524] dark:bg-[#141210]"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {(["ROOM", "FOOD", "BEVERAGE", "ADDON"] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => handleSelectAddCategory(cat)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  addCat === cat
-                    ? "bg-[#92400E] text-white dark:bg-[#F59E0B] dark:text-[#291300]"
-                    : "border border-[#E7E5E4] bg-white text-[#57534E] dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#A8A29E]"
-                }`}
-              >
-                {cat === "ROOM"
-                  ? "Room"
-                  : cat === "FOOD"
-                    ? "Food"
-                    : cat === "BEVERAGE"
-                      ? "Beverage"
-                      : "Add-on"}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-              Item Code (SKU)
-              <input
-                type="text"
-                value={addCode}
-                onChange={(e) => setAddCode(e.target.value)}
-                placeholder="RM-104 / FD-..."
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-              />
-            </label>
-            <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E] sm:col-span-2">
-              Display Name *
-              <input
-                type="text"
-                required
-                value={addName}
-                onChange={(e) => setAddName(e.target.value)}
-                placeholder={addCat === "ROOM" ? "e.g. Room 4" : "e.g. Pomfret Fry"}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-              />
-            </label>
-            <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-              Search Keywords
-              <input
-                type="text"
-                value={addKeywords}
-                onChange={(e) => setAddKeywords(e.target.value)}
-                placeholder="comma, separated, tags"
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-              />
-            </label>
-          </div>
-
-          {addCat === "ROOM" ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Room # *
-                <input
-                  type="text"
-                  required
-                  value={addRoomNumber}
-                  onChange={(e) => setAddRoomNumber(e.target.value)}
-                  placeholder="104"
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                />
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Room Category
-                <select
-                  value={addRoomCat}
-                  onChange={(e) =>
-                    setAddRoomCat(e.target.value as "Standard" | "Deluxe" | "Family" | "Cottage")
-                  }
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                >
-                  <option value="Standard">Standard</option>
-                  <option value="Deluxe">Deluxe</option>
-                  <option value="Family">Family</option>
-                  <option value="Cottage">Cottage</option>
-                </select>
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Default Mode
-                <select
-                  value={addDefaultAc}
-                  onChange={(e) => setAddDefaultAc(e.target.value as "AC" | "NON_AC")}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                >
-                  <option value="AC">AC</option>
-                  <option value="NON_AC">Non-AC</option>
-                </select>
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                AC Rate (₹)
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={addAcRate}
-                  onChange={(e) => setAddAcRate(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                />
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Non-AC Rate (₹)
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={addNonAcRate}
-                  onChange={(e) => setAddNonAcRate(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                />
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Max Guests
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={addMaxGuests}
-                  onChange={(e) => setAddMaxGuests(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                />
-              </label>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Unit
-                <select
-                  value={addUnit}
-                  onChange={(e) =>
-                    setAddUnit(
-                      e.target.value as "PLATE" | "BOTTLE" | "GLASS" | "THALI" | "PIECE" | "PACK" | "KG"
-                    )
-                  }
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                >
-                  <option value="PLATE">Plate</option>
-                  <option value="THALI">Thali</option>
-                  <option value="BOTTLE">Bottle</option>
-                  <option value="GLASS">Glass</option>
-                  <option value="PIECE">Piece</option>
-                  <option value="PACK">Pack</option>
-                  <option value="KG">Kg</option>
-                </select>
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Portion / Size
-                <input
-                  type="text"
-                  value={addPortion}
-                  onChange={(e) => setAddPortion(e.target.value)}
-                  placeholder="Small Plate / 1L"
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                />
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Food Tag
-                <select
-                  value={addFoodType}
-                  onChange={(e) =>
-                    setAddFoodType(e.target.value as "VEG" | "CHICKEN" | "FISH" | "MALVANI_NASHTA")
-                  }
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                >
-                  <option value="VEG">Veg / Beverage</option>
-                  <option value="FISH">Fish</option>
-                  <option value="CHICKEN">Chicken</option>
-                  <option value="MALVANI_NASHTA">Malvani Nashta</option>
-                </select>
-              </label>
-              <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
-                Base Price (₹)
-                <input
-                  type="number"
-                  min={0}
-                  disabled={addManualPrice}
-                  value={addManualPrice ? "0" : addBasePrice}
-                  onChange={(e) => setAddBasePrice(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs disabled:opacity-50 dark:border-[#292524] dark:bg-[#1C1917] dark:text-[#F5F5F4]"
-                />
-              </label>
-              <label className="flex items-center gap-2 pt-5 text-xs font-medium text-[#1C1917] dark:text-[#F5F5F4]">
-                <input
-                  type="checkbox"
-                  checked={addManualPrice}
-                  onChange={(e) => setAddManualPrice(e.target.checked)}
-                  className="rounded"
-                />
-                Manual Price on Bill
-              </label>
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={addBusy}
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {addBusy ? "Saving..." : "Save to Catalog"}
-            </button>
-          </div>
-        </form>
       )}
 
       {/* Tabs & Search */}
@@ -581,16 +717,30 @@ export default function DashboardInventorySection({
           </thead>
           <tbody className="divide-y divide-[#E7E5E4] dark:divide-[#292524]">
             {filteredRooms.map((r) => {
+              const origAc = String(Math.round(r.base_rate_paise / 100));
+              const origNonAc = String(
+                Math.round((r.non_ac_rate_paise ?? r.base_rate_paise) / 100)
+              );
+              const origMode = r.default_ac_mode ?? "AC";
+              const origActive = r.is_active;
+
               const edit = roomEdits[r.id];
-              const acVal = edit?.acRupees ?? String(Math.round(r.base_rate_paise / 100));
-              const nonAcVal =
-                edit?.nonAcRupees ??
-                String(Math.round((r.non_ac_rate_paise ?? r.base_rate_paise) / 100));
-              const modeVal = edit?.defaultAcMode ?? r.default_ac_mode ?? "AC";
-              const activeVal = edit?.isActive ?? r.is_active;
+              const acVal = edit?.acRupees ?? origAc;
+              const nonAcVal = edit?.nonAcRupees ?? origNonAc;
+              const modeVal = edit?.defaultAcMode ?? origMode;
+              const activeVal = edit?.isActive ?? origActive;
+              const isDirty =
+                Boolean(edit) &&
+                (acVal !== origAc ||
+                  nonAcVal !== origNonAc ||
+                  modeVal !== origMode ||
+                  activeVal !== origActive);
 
               return (
-                <tr key={r.id} className="hover:bg-[#FAFAF9] dark:hover:bg-[#292524]/60">
+                <tr
+                  key={r.id}
+                  className="hover:bg-[#FAFAF9] dark:hover:bg-[#292524]/60"
+                >
                   <td className="px-3 py-2.5 font-mono font-semibold text-[#92400E] dark:text-[#F59E0B]">
                     {r.item_code || `RM-${r.room_number}`}
                   </td>
@@ -600,6 +750,7 @@ export default function DashboardInventorySection({
                     </div>
                     <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
                       {r.room_category} &middot; Max {r.max_adults} guests
+                      {r.description ? ` · ${r.description}` : ""}
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
@@ -698,39 +849,91 @@ export default function DashboardInventorySection({
                     </button>
                   </td>
                   <td className="px-3 py-2.5 text-right">
-                    <button
-                      type="button"
-                      disabled={savingId === r.id}
-                      onClick={() => saveRoomInline(r)}
-                      className="rounded-lg bg-[#92400E] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#B45309] disabled:opacity-50"
-                    >
-                      {savingId === r.id ? "..." : "Save"}
-                    </button>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      <button
+                        type="button"
+                        disabled={!isDirty || savingId === r.id}
+                        onClick={() => void saveRoomInline(r)}
+                        className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                          isDirty
+                            ? "bg-emerald-700 text-white hover:bg-emerald-800"
+                            : "cursor-not-allowed bg-stone-100 text-stone-400 dark:bg-[#292524] dark:text-stone-600"
+                        }`}
+                      >
+                        {savingId === r.id ? "..." : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openRoomDrawer(r, "EDIT")}
+                        className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openRoomDrawer(r, "DUPLICATE")}
+                        className="rounded-md bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-900 hover:bg-sky-100"
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openSafeDeleteModal({
+                            kind: "ROOM",
+                            id: r.id,
+                            name: r.name,
+                            code: r.item_code || `RM-${r.room_number}`,
+                          })
+                        }
+                        className="rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
             })}
 
             {filteredMenu.map((m) => {
+              const origPrice = String(Math.round(m.price_paise / 100));
+              const origAvail = m.is_available;
               const edit = menuEdits[m.id];
-              const priceVal = edit?.priceRupees ?? String(Math.round(m.price_paise / 100));
-              const availVal = edit?.isAvailable ?? m.is_available;
+              const priceVal = edit?.priceRupees ?? origPrice;
+              const availVal = edit?.isAvailable ?? origAvail;
+              const isDirty =
+                Boolean(edit) &&
+                (priceVal !== origPrice || availVal !== origAvail);
               const catLabel = classifyMenuItem(m);
+              const diet = inferDietType(m);
 
               return (
-                <tr key={m.id} className="hover:bg-[#FAFAF9] dark:hover:bg-[#292524]/60">
+                <tr
+                  key={m.id}
+                  className="hover:bg-[#FAFAF9] dark:hover:bg-[#292524]/60"
+                >
                   <td className="px-3 py-2.5 font-mono font-semibold text-[#57534E] dark:text-[#A8A29E]">
                     {m.item_code || "—"}
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
-                      {m.name_en}
+                    <div className="flex items-center gap-1.5 font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
+                      <span
+                        title={diet}
+                        className={`inline-block h-2.5 w-2.5 rounded-full ${
+                          diet === "NON_VEG"
+                            ? "bg-red-600"
+                            : diet === "BEVERAGE"
+                              ? "bg-sky-500"
+                              : "bg-emerald-600"
+                        }`}
+                      />
+                      <span>{m.name_en}</span>
                     </div>
-                    {m.search_keywords && (
-                      <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
-                        {m.search_keywords}
-                      </div>
-                    )}
+                    <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
+                      {m.sub_category ? `${m.sub_category} · ` : ""}
+                      {m.search_keywords || ""}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-800 dark:bg-[#292524] dark:text-[#F5F5F4]">
@@ -786,14 +989,48 @@ export default function DashboardInventorySection({
                     </button>
                   </td>
                   <td className="px-3 py-2.5 text-right">
-                    <button
-                      type="button"
-                      disabled={savingId === m.id}
-                      onClick={() => saveMenuInline(m)}
-                      className="rounded-lg bg-[#92400E] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#B45309] disabled:opacity-50"
-                    >
-                      {savingId === m.id ? "..." : "Save"}
-                    </button>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      <button
+                        type="button"
+                        disabled={!isDirty || savingId === m.id}
+                        onClick={() => void saveMenuInline(m)}
+                        className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                          isDirty
+                            ? "bg-emerald-700 text-white hover:bg-emerald-800"
+                            : "cursor-not-allowed bg-stone-100 text-stone-400 dark:bg-[#292524] dark:text-stone-600"
+                        }`}
+                      >
+                        {savingId === m.id ? "..." : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openMenuDrawer(m, "EDIT")}
+                        className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openMenuDrawer(m, "DUPLICATE")}
+                        className="rounded-md bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-900 hover:bg-sky-100"
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openSafeDeleteModal({
+                            kind: "MENU",
+                            id: m.id,
+                            name: m.name_en,
+                            code: m.item_code || "ITEM",
+                          })
+                        }
+                        className="rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -809,6 +1046,487 @@ export default function DashboardInventorySection({
           </tbody>
         </table>
       </div>
+
+      {/* Right-Side Slide-Over Drawer for Create / Edit / Duplicate */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/50"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-2xl dark:bg-[#1C1917]"
+          >
+            <div className="flex items-center justify-between border-b border-[#E7E5E4] pb-3 dark:border-[#292524]">
+              <div>
+                <h3 className="text-base font-bold text-[#1C1917] dark:text-[#F5F5F4]">
+                  {drawerMode === "EDIT"
+                    ? "Edit Catalog Item"
+                    : drawerMode === "DUPLICATE"
+                      ? "Duplicate Catalog Item"
+                      : "Add Room or Menu Item"}
+                </h3>
+                <p className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
+                  Smart auto-fill generates SKU &amp; keywords as you type.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="rounded-lg border border-stone-300 px-2.5 py-1 text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+
+            <form onSubmit={handleDrawerSubmit} className="mt-4 space-y-4">
+              {drawerMode === "CREATE" && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(["ROOM", "FOOD", "BEVERAGE", "ADDON"] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => openCreateDrawer(cat)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        drawerCat === cat
+                          ? "bg-[#92400E] text-white dark:bg-[#F59E0B] dark:text-[#291300]"
+                          : "border border-stone-300 bg-white text-stone-700 dark:border-[#292524] dark:bg-[#141210] dark:text-[#A8A29E]"
+                      }`}
+                    >
+                      {cat === "ROOM"
+                        ? "Room"
+                        : cat === "FOOD"
+                          ? "Food"
+                          : cat === "BEVERAGE"
+                            ? "Beverage"
+                            : "Add-on"}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {drawerCat === "ROOM" ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Room # *
+                      <input
+                        type="text"
+                        required
+                        value={formRoomNumber}
+                        onChange={(e) => handleRoomNumberChange(e.target.value)}
+                        placeholder="104"
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Item Code (SKU)
+                      <input
+                        type="text"
+                        value={formCode}
+                        onChange={(e) => {
+                          setManualCodeTouched(true);
+                          setFormCode(e.target.value);
+                        }}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                    Display Name *
+                    <input
+                      type="text"
+                      required
+                      value={formName}
+                      onChange={(e) => {
+                        setManualNameTouched(true);
+                        setFormName(e.target.value);
+                      }}
+                      placeholder="Room 104"
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Room Category
+                      <select
+                        value={formRoomCat}
+                        onChange={(e) =>
+                          setFormRoomCat(
+                            e.target.value as
+                              | "Standard"
+                              | "Deluxe"
+                              | "Family"
+                              | "Cottage"
+                          )
+                        }
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      >
+                        <option value="Standard">Standard</option>
+                        <option value="Deluxe">Deluxe</option>
+                        <option value="Family">Family</option>
+                        <option value="Cottage">Cottage</option>
+                      </select>
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Default AC Mode
+                      <select
+                        value={formDefaultAc}
+                        onChange={(e) =>
+                          setFormDefaultAc(e.target.value as "AC" | "NON_AC")
+                        }
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      >
+                        <option value="AC">AC</option>
+                        <option value="NON_AC">Non-AC</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      AC Rate (₹)
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={formAcRate}
+                        onChange={(e) => setFormAcRate(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Non-AC (₹)
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={formNonAcRate}
+                        onChange={(e) => setFormNonAcRate(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Extra Guest (₹)
+                      <input
+                        type="number"
+                        min={0}
+                        value={formExtraGuestRate}
+                        onChange={(e) => setFormExtraGuestRate(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Bed Type
+                      <select
+                        value={formBedType}
+                        onChange={(e) =>
+                          setFormBedType(
+                            e.target.value as
+                              | "KING"
+                              | "QUEEN"
+                              | "TWIN"
+                              | "EXTRA_MATTRESS"
+                          )
+                        }
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      >
+                        <option value="KING">King</option>
+                        <option value="QUEEN">Queen</option>
+                        <option value="TWIN">Twin</option>
+                        <option value="EXTRA_MATTRESS">Extra Mattress</option>
+                      </select>
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Max Guests
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={formMaxGuests}
+                        onChange={(e) => setFormMaxGuests(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                    Bed / Room Note
+                    <input
+                      type="text"
+                      value={formBedNote}
+                      onChange={(e) => setFormBedNote(e.target.value)}
+                      placeholder="e.g. 1 Double Bed + Sea Breeze"
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-3">
+                    <label className="col-span-2 text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Display Name *
+                      <input
+                        type="text"
+                        required
+                        value={formName}
+                        onChange={(e) => handleDisplayNameChange(e.target.value)}
+                        placeholder="e.g. Surmai Thali"
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      SKU Code
+                      <input
+                        type="text"
+                        value={formCode}
+                        onChange={(e) => {
+                          setManualCodeTouched(true);
+                          setFormCode(e.target.value);
+                        }}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Diet Type
+                      <div className="mt-1 flex gap-1.5">
+                        {(
+                          [
+                            ["VEG", "Veg", "bg-emerald-600"],
+                            ["NON_VEG", "Non-Veg", "bg-red-600"],
+                            ["BEVERAGE", "Bev", "bg-sky-500"],
+                          ] as const
+                        ).map(([key, label, dotClass]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setFormDietType(key)}
+                            className={`flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold ${
+                              formDietType === key
+                                ? "border-[#92400E] bg-amber-50 text-[#92400E]"
+                                : "border-stone-300 text-stone-600"
+                            }`}
+                          >
+                            <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Sub-Category
+                      <select
+                        value={formSubCategory}
+                        onChange={(e) => setFormSubCategory(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      >
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Thali">Thali</option>
+                        <option value="Starters">Starters</option>
+                        <option value="Drinks">Drinks</option>
+                        <option value="Sides">Sides</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Unit
+                      <select
+                        value={formUnit}
+                        onChange={(e) =>
+                          setFormUnit(
+                            e.target.value as
+                              | "PLATE"
+                              | "THALI"
+                              | "PIECE"
+                              | "GLASS"
+                              | "BOTTLE"
+                          )
+                        }
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      >
+                        <option value="PLATE">Plate</option>
+                        <option value="THALI">Thali</option>
+                        <option value="PIECE">Piece</option>
+                        <option value="GLASS">Glass</option>
+                        <option value="BOTTLE">Bottle</option>
+                      </select>
+                    </label>
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Portion / Size
+                      <input
+                        type="text"
+                        value={formPortion}
+                        onChange={(e) => setFormPortion(e.target.value)}
+                        placeholder="Small Plate / 1L Bottle"
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                      Base Price (₹)
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={formManualPrice}
+                        value={formManualPrice ? "0" : formBasePrice}
+                        onChange={(e) => setFormBasePrice(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs disabled:opacity-50 dark:border-[#292524] dark:bg-[#141210]"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-[#1C1917] dark:text-[#F5F5F4]">
+                      <input
+                        type="checkbox"
+                        checked={formManualPrice}
+                        onChange={(e) => setFormManualPrice(e.target.checked)}
+                        className="rounded"
+                      />
+                      Manual Price on Bill
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <label className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                Search Keywords
+                <input
+                  type="text"
+                  value={formKeywords}
+                  onChange={(e) => {
+                    setManualKeywordsTouched(true);
+                    setFormKeywords(e.target.value);
+                  }}
+                  placeholder="comma, separated, pos, lookup, tags"
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 border-t border-[#E7E5E4] pt-4 dark:border-[#292524]">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="rounded-lg border border-stone-300 px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={drawerBusy}
+                  className="rounded-lg bg-emerald-700 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {drawerBusy
+                    ? "Saving..."
+                    : drawerMode === "EDIT"
+                      ? "Save Changes"
+                      : "Create in Catalog"}
+                </button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      )}
+
+      {/* Safe Delete / Archive Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl dark:bg-[#1C1917]"
+          >
+            <h3 className="text-base font-bold text-stone-900 dark:text-[#F5F5F4]">
+              Remove {deleteTarget.code} — {deleteTarget.name}
+            </h3>
+
+            {deleteChecking ? (
+              <p className="text-xs text-stone-500">
+                Checking linked bookings &amp; bills...
+              </p>
+            ) : deleteLinkedCount > 0 ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                <strong>Protected Record:</strong> Linked to{" "}
+                <strong>{deleteLinkedCount}</strong> existing booking(s) or
+                bill(s). Hard delete is blocked so past invoices stay intact. You
+                can <strong>Mark Inactive / Archive</strong> instead.
+              </div>
+            ) : (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+                No bookings or bills reference this item. You may permanently
+                delete it or archive it.
+              </div>
+            )}
+
+            <label className="block text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Type <code>DELETE</code> or the exact name (
+              <strong>{deleteTarget.name}</strong>)
+              <input
+                type="text"
+                value={deletePhrase}
+                onChange={(e) => setDeletePhrase(e.target.value)}
+                placeholder="DELETE"
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+              />
+            </label>
+
+            <label className="block text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Reason (min 5 characters)
+              <input
+                type="text"
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="e.g. Discontinued seasonal item"
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
+              />
+            </label>
+
+            {deleteError && (
+              <p className="text-xs font-semibold text-red-600">{deleteError}</p>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy || deleteChecking}
+                onClick={() => void executeSafeDelete("ARCHIVE")}
+                className="rounded-lg bg-amber-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-800 disabled:opacity-50"
+              >
+                Mark Inactive / Archive
+              </button>
+              {deleteLinkedCount === 0 && (
+                <button
+                  type="button"
+                  disabled={deleteBusy || deleteChecking}
+                  onClick={() => void executeSafeDelete("HARD_DELETE")}
+                  className="rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                >
+                  Permanently Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

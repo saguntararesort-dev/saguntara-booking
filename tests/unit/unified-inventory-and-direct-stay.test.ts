@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   createMenuItemSchema,
   createRoomSchema,
+  deleteLockSchema,
   toggleMenuItemSchema,
   updateRoomSchema,
 } from "@/lib/validations/settings";
 import { walkInBookingSchema } from "@/lib/validations/dashboard";
+import {
+  buildFoodAutoFill,
+  buildRoomAutoFill,
+  nextIncrementedCode,
+} from "@/lib/inventory-autofill";
 
 describe("Unified Inventory & Direct Walk-In Validations", () => {
   const validUuid = "11111111-1111-4111-8111-111111111111";
@@ -99,5 +105,34 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
       collectHalfAdvance: false,
     });
     expect(directWalkIn.success).toBe(true);
+  });
+
+  it("auto-fills room SKU, name, and keywords from room number", () => {
+    const auto = buildRoomAutoFill("104");
+    expect(auto.itemCode).toBe("RM-104");
+    expect(auto.name).toBe("Room 104");
+    expect(auto.searchKeywords).toBe("room104, 104, r104");
+  });
+
+  it("auto-generates food SKU with collision avoidance and baseline keywords", () => {
+    const first = buildFoodAutoFill("Surmai Thali", "FOOD", []);
+    expect(first.itemCode).toBe("FD-SUR-01");
+    expect(first.searchKeywords).toBe("surmai, thali");
+
+    const second = buildFoodAutoFill("Surmai Fry", "FOOD", ["FD-SUR-01"]);
+    expect(second.itemCode).toBe("FD-SUR-02");
+  });
+
+  it("increments SKU or Room # cleanly on duplicate and validates deleteLockSchema modes", () => {
+    expect(nextIncrementedCode("RM-103", ["RM-101", "RM-102", "RM-103"])).toBe("RM-104");
+    expect(nextIncrementedCode("FD-SLD-01", ["FD-SLD-01", "FD-SLD-02"])).toBe("FD-SLD-03");
+
+    const archiveDel = deleteLockSchema.safeParse({
+      id: validUuid,
+      confirmPhrase: "DELETE",
+      reason: "Discontinued seasonal dish",
+      mode: "ARCHIVE",
+    });
+    expect(archiveDel.success).toBe(true);
   });
 });

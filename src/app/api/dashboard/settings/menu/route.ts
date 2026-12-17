@@ -9,6 +9,26 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/services/audit";
 import type { Database } from "@/types/database";
 
+export async function GET(request: Request) {
+  const auth = await authorizeApiRole(["owner", "manager"]);
+  if (!auth.ok) return auth.response;
+
+  const { searchParams } = new URL(request.url);
+  const checkLinkedId = searchParams.get("checkLinkedId");
+  if (!checkLinkedId) {
+    return NextResponse.json({ error: "checkLinkedId is required" }, { status: 400 });
+  }
+
+  const serviceClient = createServiceClient();
+  const { count } = await serviceClient
+    .from("food_orders")
+    .select("id", { count: "exact", head: true })
+    .eq("menu_item_id", checkLinkedId);
+
+  const linkedCount = count ?? 0;
+  return NextResponse.json({ linked: linkedCount > 0, linkedCount });
+}
+
 export async function POST(request: Request) {
   const auth = await authorizeApiRole(["owner", "manager"]);
   if (!auth.ok) return auth.response;
@@ -88,6 +108,10 @@ export async function PATCH(request: Request) {
   }
   if (d.itemCode !== undefined) updates.item_code = d.itemCode || null;
   if (d.nameEn !== undefined) updates.name_en = d.nameEn;
+  if (d.category !== undefined) updates.category = d.category;
+  if (d.itemType !== undefined) updates.item_type = d.itemType;
+  if (d.cuisineType !== undefined) updates.cuisine_type = d.cuisineType;
+  if (d.subCategory !== undefined) updates.sub_category = d.subCategory || null;
   if (d.unit !== undefined) updates.unit = d.unit;
   if (d.piecesOrPortion !== undefined) updates.pieces_or_portion = d.piecesOrPortion || null;
   if (d.pricePaise !== undefined) updates.price_paise = d.pricePaise;
@@ -134,7 +158,7 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const { id, confirmPhrase, reason } = parsed.data;
+  const { id, confirmPhrase, reason, mode } = parsed.data;
   const serviceClient = createServiceClient();
   const { data: item } = await serviceClient
     .from("food_menu")
@@ -156,19 +180,44 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const { error } = await serviceClient
-    .from("food_menu")
-    .update({
-      is_available: false,
-      show_on_booking_site: false,
-      is_archived: true,
-      deleted_at: new Date().toISOString(),
-      deleted_by: auth.userId,
-    })
-    .eq("id", id);
+  const { count } = await serviceClient
+    .from("food_orders")
+    .select("id", { count: "exact", head: true })
+    .eq("menu_item_id", id);
+  const linkedCount = count ?? 0;
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (linkedCount > 0 && mode !== "ARCHIVE") {
+    return NextResponse.json(
+      {
+        error:
+          "This item is linked to existing bills or orders. Hard delete is blocked—please Mark Inactive / Archive instead.",
+        linked: true,
+        linkedCount,
+      },
+      { status: 409 }
+    );
+  }
+
+  if (linkedCount === 0 && mode !== "ARCHIVE") {
+    const { error } = await serviceClient.from("food_menu").delete().eq("id", id);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+  } else {
+    const { error } = await serviceClient
+      .from("food_menu")
+      .update({
+        is_available: false,
+        show_on_booking_site: false,
+        is_archived: true,
+        deleted_at: new Date().toISOString(),
+        deleted_by: auth.userId,
+      })
+      .eq("id", id);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
   }
 
   await writeAuditLog({
