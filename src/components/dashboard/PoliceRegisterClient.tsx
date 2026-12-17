@@ -49,6 +49,7 @@ export default function PoliceRegisterClient({
               <th className="py-2 pr-3">Phone</th>
               <th className="py-2 pr-3">Address</th>
               <th className="py-2 pr-3">ID Proof</th>
+              <th className="py-2 pr-3">Verification</th>
               <th className="py-2 pr-3">From &rarr; To</th>
               <th className="py-2">Stay Dates</th>
             </tr>
@@ -56,7 +57,7 @@ export default function PoliceRegisterClient({
           <tbody className="divide-y divide-stone-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-6 text-center text-stone-500">
+                <td colSpan={10} className="py-6 text-center text-stone-500">
                   No KYC records submitted yet.
                 </td>
               </tr>
@@ -75,6 +76,26 @@ export default function PoliceRegisterClient({
                   </td>
                   <td className="py-2 pr-3">
                     {r.idType}: {r.idNumberMasked}
+                  </td>
+                  <td className="py-2 pr-3">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          r.verificationStatus === "VERIFIED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : r.verificationStatus === "FLAGGED"
+                              ? "bg-red-100 text-red-800"
+                              : "bg-amber-100 text-amber-900"
+                        }`}
+                      >
+                        {r.verificationStatus ?? "PENDING"}
+                      </span>
+                      {r.nameMismatchWarning && (
+                        <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          Name Mismatch
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2 pr-3">
                     {r.comingFrom} &rarr; {r.goingTo}

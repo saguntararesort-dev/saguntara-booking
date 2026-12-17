@@ -74,6 +74,11 @@ export async function POST(request: Request) {
       discount_enabled: d.discountEnabled,
       discount_percent: d.discountPercent,
       extra_adult_rate_paise: d.extraAdultRatePaise,
+      base_capacity: d.baseCapacity,
+      max_capacity: d.maxCapacity,
+      extra_bed_allowed: d.extraBedAllowed,
+      extra_bed_rate: d.extraBedRate,
+      show_on_booking_page: d.showOnBookingPage,
       max_adults: d.maxAdults,
       max_children: d.maxChildren,
       amenities: d.amenities,
@@ -123,6 +128,11 @@ export async function PATCH(request: Request) {
   if (d.defaultAcMode !== undefined) updates.default_ac_mode = d.defaultAcMode;
   if (d.searchKeywords !== undefined) updates.search_keywords = d.searchKeywords || null;
   if (d.maxAdults !== undefined) updates.max_adults = d.maxAdults;
+  if (d.baseCapacity !== undefined) updates.base_capacity = d.baseCapacity;
+  if (d.maxCapacity !== undefined) updates.max_capacity = d.maxCapacity;
+  if (typeof d.extraBedAllowed === "boolean") updates.extra_bed_allowed = d.extraBedAllowed;
+  if (d.extraBedRate !== undefined) updates.extra_bed_rate = d.extraBedRate;
+  if (typeof d.showOnBookingPage === "boolean") updates.show_on_booking_page = d.showOnBookingPage;
   if (d.extraAdultRatePaise !== undefined) updates.extra_adult_rate_paise = d.extraAdultRatePaise;
   if (d.bedType !== undefined) updates.bed_type = d.bedType;
   if (d.description !== undefined) updates.description = d.description || null;

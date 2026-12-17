@@ -74,11 +74,16 @@ export const createRoomSchema = z.object({
   discountEnabled: z.boolean().default(false),
   discountPercent: z.number().int().min(0).max(80).default(0),
   extraAdultRatePaise: z.number().int().min(0).default(0),
+  baseCapacity: z.number().int().min(1).max(10).default(2),
+  maxCapacity: z.number().int().min(1).max(12).default(3),
+  extraBedAllowed: z.boolean().default(true),
+  extraBedRate: z.number().min(0).max(50000).default(500),
+  showOnBookingPage: z.boolean().default(true),
   maxAdults: z.number().int().min(1).max(10),
   maxChildren: z.number().int().min(0).max(10),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).default([]),
   description: z.string().trim().max(500).regex(safeTextRegex).optional(),
-  imageUrl: z.string().trim().url().optional().or(z.literal("")),
+  imageUrl: imageUrlOrDataUri.optional(),
   photos: roomPhotosSchema.optional(),
 });
 
@@ -93,6 +98,11 @@ export const updateRoomSchema = z.object({
   defaultAcMode: z.enum(["AC", "NON_AC"]).optional(),
   searchKeywords: z.string().trim().max(200).regex(safeTextRegex).nullable().optional(),
   maxAdults: z.number().int().min(1).max(10).optional(),
+  baseCapacity: z.number().int().min(1).max(10).optional(),
+  maxCapacity: z.number().int().min(1).max(12).optional(),
+  extraBedAllowed: z.boolean().optional(),
+  extraBedRate: z.number().min(0).max(50000).optional(),
+  showOnBookingPage: z.boolean().optional(),
   extraAdultRatePaise: z.number().int().min(0).optional(),
   bedType: z.enum(["KING", "QUEEN", "TWIN", "EXTRA_MATTRESS"]).optional(),
   description: z.string().trim().max(500).regex(safeTextRegex).nullable().optional(),
@@ -103,7 +113,7 @@ export const updateRoomSchema = z.object({
   discountEnabled: z.boolean().optional(),
   discountPercent: z.number().int().min(0).max(80).optional(),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).optional(),
-  imageUrl: z.string().trim().url().nullable().optional().or(z.literal("")),
+  imageUrl: imageUrlOrDataUri.nullable().optional(),
 });
 
 export const createMenuItemSchema = z.object({
@@ -140,6 +150,7 @@ export const createMenuItemSchema = z.object({
   prepTimeMins: z.number().int().min(0).max(1440).default(0),
   imageUrl: imageUrlOrDataUri.optional(),
   showOnBookingSite: z.boolean().default(true),
+  showOnBookingPage: z.boolean().optional(),
 });
 
 export const createWholesalerSchema = z.object({
@@ -153,6 +164,8 @@ export const toggleMenuItemSchema = z.object({
   menuItemId: z.string().uuid(),
   isAvailable: z.boolean().optional(),
   showOnBookingSite: z.boolean().optional(),
+  showOnBookingPage: z.boolean().optional(),
+  imageUrl: imageUrlOrDataUri.nullable().optional(),
   itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).nullable().optional(),
   nameEn: z.string().trim().min(2).max(120).regex(safeTextRegex).optional(),
   category: z.enum(["FISH", "CHICKEN", "VEG", "MALVANI_NASHTA"]).optional(),
