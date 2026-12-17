@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatInr } from "@/services/pricing";
+import { parseBulkMenuInput, type ParsedBulkProduct } from "@/services/bulk-import";
 import type { FoodCategory } from "@/types/database";
 import DeleteLockModal from "./DeleteLockModal";
 
@@ -77,6 +78,37 @@ export default function InventoryManager({
   const [deleteTarget, setDeleteTarget] = useState<InventoryMenuItem | null>(
     null
   );
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [bulkText, setBulkText] = useState(
+    "name,category,price,unit,search_keywords\nSurmai Thali,FISH,450,PLATE,surmai kingfish thali\nBisleri Water 1L,RETAIL,20,BOTTLE,water bisleri bottle"
+  );
+  const [bulkPreview, setBulkPreview] = useState<ParsedBulkProduct[]>([]);
+  const [bulkErrors, setBulkErrors] = useState<string[]>([]);
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+
+  function previewBulkImport() {
+    const { items: parsedItems, errors } = parseBulkMenuInput(bulkText);
+    setBulkPreview(parsedItems);
+    setBulkErrors(errors);
+    setBulkMsg(null);
+  }
+
+  async function commitBulkImport() {
+    if (!homestayId || bulkPreview.length === 0) return;
+    const res = await fetch("/api/dashboard/settings/menu/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ homestayId, items: bulkPreview }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setBulkMsg(`Imported ${data.imported} products successfully!`);
+      setBulkPreview([]);
+      router.refresh();
+    } else {
+      setBulkMsg(data.error ?? "Bulk import failed");
+    }
+  }
 
   async function saveEditItem(id: string) {
     const res = await fetch("/api/dashboard/settings/menu", {
@@ -204,6 +236,92 @@ export default function InventoryManager({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-stone-600">
+          Add single items below or use 1-Click AI-Ready CSV/JSON Bulk Import:
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowBulkImport((v) => !v)}
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900"
+        >
+          {showBulkImport ? "Hide Bulk Import" : "Bulk Import (CSV / JSON)"}
+        </button>
+      </div>
+
+      {showBulkImport && (
+        <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase text-amber-900">
+              AI-Ready Bulk Product Import (CSV or JSON)
+            </h3>
+            <label className="cursor-pointer rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 shadow-xs">
+              Upload .csv / .json
+              <input
+                type="file"
+                accept=".csv,.json,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  f.text().then((txt) => setBulkText(txt));
+                }}
+              />
+            </label>
+          </div>
+          <textarea
+            rows={4}
+            value={bulkText}
+            onChange={(e) => setBulkText(e.target.value)}
+            className="w-full rounded-lg border border-stone-300 bg-white p-2.5 font-mono text-xs"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={previewBulkImport}
+              className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Preview &amp; Validate
+            </button>
+            {bulkPreview.length > 0 && (
+              <button
+                type="button"
+                disabled={!homestayId}
+                onClick={() => void commitBulkImport()}
+                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                Import {bulkPreview.length} Valid Items
+              </button>
+            )}
+          </div>
+          {bulkErrors.length > 0 && (
+            <p className="text-xs font-semibold text-red-700">
+              {bulkErrors.join(" | ")}
+            </p>
+          )}
+          {bulkMsg && (
+            <p className="text-xs font-semibold text-emerald-800">{bulkMsg}</p>
+          )}
+          {bulkPreview.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-lg bg-white p-2 text-xs">
+              {bulkPreview.map((p, i) => (
+                <div
+                  key={i}
+                  className="flex justify-between border-b border-stone-100 py-1"
+                >
+                  <span>
+                    <strong>{p.name}</strong> ({p.itemType} / {p.category})
+                  </span>
+                  <span className="font-mono">
+                    {formatInr(p.pricePaise)}/{p.unit.toLowerCase()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <form onSubmit={addItem} className="space-y-3">
         <div className="flex flex-wrap gap-2">
           {(

@@ -78,6 +78,9 @@ export default function BookingPosClient({
   const [editCheckOut, setEditCheckOut] = useState(
     initialBooking?.check_out_date ?? ""
   );
+  const [cookItemName, setCookItemName] = useState("Guest Fish Cooking");
+  const [cookWeightKg, setCookWeightKg] = useState("1.5");
+  const [cookRateRupees, setCookRateRupees] = useState("250");
 
   // Track online/offline & hydrate from IndexedDB if offline or draft is newer
   useEffect(() => {
@@ -112,7 +115,7 @@ export default function BookingPosClient({
         }
 
         const cachedDraft = await db.draft_bills.get(bookingId);
-        if (cachedDraft && !initialBooking) {
+        if (cachedDraft && (cachedDraft.items.length > 0 || !initialBooking)) {
           setItems(cachedDraft.items);
           setExtraChargesRupees(String(cachedDraft.extraChargesPaise / 100));
           setDiscountRupees(String(cachedDraft.discountPaise / 100));
@@ -205,6 +208,27 @@ export default function BookingPosClient({
     });
   }, []);
 
+  function addCookingServiceToBill() {
+    const weight = Number(cookWeightKg);
+    const ratePaise = Math.max(0, Math.round((Number(cookRateRupees) || 0) * 100));
+    if (!cookItemName.trim() || !Number.isFinite(weight) || weight <= 0) {
+      setStatusMsg("Enter a valid dish name and weight in kg (e.g., 1.5).");
+      return;
+    }
+    setStatusMsg(null);
+    setItems((prev) => [
+      ...prev,
+      {
+        menuItemId: null,
+        itemName: cookItemName.trim(),
+        quantity: 1,
+        unitPricePaise: ratePaise,
+        weightKg: Number(weight.toFixed(3)),
+        isCookingService: true,
+      },
+    ]);
+  }
+
   function updateItemQty(index: number, delta: number) {
     setItems((prev) => {
       const next = [...prev];
@@ -265,6 +289,12 @@ export default function BookingPosClient({
       items,
     ]
   );
+
+  // Auto-Draft Saving on every item / charge change
+  useEffect(() => {
+    if (!booking || billStatus !== "DRAFT") return;
+    void persistDraftLocally("DRAFT");
+  }, [booking, billStatus, persistDraftLocally]);
 
   const handleSaveDraft = useCallback(async () => {
     if (!booking) return;
@@ -608,6 +638,57 @@ export default function BookingPosClient({
             )}
           </div>
 
+          {/* Per-Kg Cooking Service (Guest-Brought Fish / Meat) */}
+          <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                Per-Kg Cooking Service (Guest-Brought Items)
+              </h3>
+              <span className="font-mono text-xs font-bold text-amber-900">
+                {formatInr(
+                  Math.round(
+                    Math.max(0, Number(cookWeightKg) || 0) *
+                      Math.max(0, Number(cookRateRupees) || 0) *
+                      100
+                  )
+                )}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <input
+                type="text"
+                placeholder="e.g. Guest Surmai Cooking"
+                value={cookItemName}
+                onChange={(e) => setCookItemName(e.target.value)}
+                className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+              />
+              <input
+                type="number"
+                step="0.05"
+                min="0.05"
+                placeholder="Weight (kg)"
+                value={cookWeightKg}
+                onChange={(e) => setCookWeightKg(e.target.value)}
+                className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+              />
+              <input
+                type="number"
+                min="0"
+                placeholder="Rate/kg (₹)"
+                value={cookRateRupees}
+                onChange={(e) => setCookRateRupees(e.target.value)}
+                className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={addCookingServiceToBill}
+              className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900"
+            >
+              + Add Cooking Charge ({cookWeightKg || 0} kg)
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {displayedGridItems.map((item) => {
               const isRetail = item.item_type === "RETAIL";
@@ -819,9 +900,14 @@ export default function BookingPosClient({
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-stone-900">
                         {item.itemName}
+                        {item.isCookingService && item.weightKg
+                          ? ` (${item.weightKg} kg)`
+                          : ""}
                       </p>
                       <div className="mt-1 flex items-center gap-1.5">
-                        <span className="text-[10px] text-stone-500">₹</span>
+                        <span className="text-[10px] text-stone-500">
+                          {item.isCookingService ? "₹/kg" : "₹"}
+                        </span>
                         <input
                           type="number"
                           min={0}
@@ -844,19 +930,27 @@ export default function BookingPosClient({
                         -
                       </button>
                       <span className="w-5 text-center font-mono font-bold">
-                        {item.quantity}
+                        {item.isCookingService && item.weightKg
+                          ? `${item.weightKg}k`
+                          : item.quantity}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => updateItemQty(idx, 1)}
-                        className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
-                      >
-                        +
-                      </button>
+                      {!item.isCookingService && (
+                        <button
+                          type="button"
+                          onClick={() => updateItemQty(idx, 1)}
+                          className="h-6 w-6 rounded border border-stone-300 bg-white font-bold text-stone-700"
+                        >
+                          +
+                        </button>
+                      )}
                     </div>
 
                     <span className="w-16 text-right font-mono font-bold text-stone-900">
-                      {formatInr(item.quantity * item.unitPricePaise)}
+                      {formatInr(
+                        item.isCookingService && item.weightKg
+                          ? Math.round(item.weightKg * item.unitPricePaise)
+                          : item.quantity * item.unitPricePaise
+                      )}
                     </span>
                   </div>
                 ))}

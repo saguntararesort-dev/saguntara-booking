@@ -63,6 +63,8 @@ export type Database = {
           gstin: string | null;
           google_review_url: string | null;
           ical_export_token: string | null;
+          delete_pin_hash: string | null;
+          per_kg_cooking_rate_paise: number;
           created_at: string;
           updated_at: string;
         };
@@ -90,6 +92,8 @@ export type Database = {
           gstin?: string | null;
           google_review_url?: string | null;
           ical_export_token?: string | null;
+          delete_pin_hash?: string | null;
+          per_kg_cooking_rate_paise?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -117,6 +121,8 @@ export type Database = {
           gstin?: string | null;
           google_review_url?: string | null;
           ical_export_token?: string | null;
+          delete_pin_hash?: string | null;
+          per_kg_cooking_rate_paise?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -335,6 +341,9 @@ export type Database = {
           driver_stay_included: boolean;
           security_deposit_paise: number;
           is_locked: boolean;
+          is_archived: boolean;
+          deleted_at: string | null;
+          deleted_by: string | null;
           created_by: string | null;
           created_at: string;
           updated_at: string;
@@ -381,6 +390,9 @@ export type Database = {
           driver_stay_included?: boolean;
           security_deposit_paise?: number;
           is_locked?: boolean;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -427,6 +439,9 @@ export type Database = {
           driver_stay_included?: boolean;
           security_deposit_paise?: number;
           is_locked?: boolean;
+          is_archived?: boolean;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -632,6 +647,8 @@ export type Database = {
           quantity: number;
           unit_price_paise: number;
           total_price_paise: number;
+          weight_kg: number | null;
+          is_cooking_service: boolean;
           is_custom_request: boolean;
           custom_notes: string | null;
           meal_slot: MealSlot;
@@ -649,6 +666,8 @@ export type Database = {
           quantity: number;
           unit_price_paise: number;
           total_price_paise: number;
+          weight_kg?: number | null;
+          is_cooking_service?: boolean;
           is_custom_request?: boolean;
           custom_notes?: string | null;
           meal_slot: MealSlot;

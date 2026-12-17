@@ -10,12 +10,20 @@ import {
 import { calculateRoomPricing } from "@/services/pricing";
 import { createRazorpayAdvanceOrder } from "@/services/razorpay";
 import { writeAuditLog } from "@/services/audit";
+import { verifyDeletePin } from "@/services/pin";
 
 const billItemSchema = z.object({
   menuItemId: z.string().uuid().nullable().optional(),
   itemName: z.string().trim().min(1).max(160),
   quantity: z.number().int().min(1).max(100),
   unitPricePaise: z.number().int().min(0).max(10000000),
+  weightKg: z.number().positive().max(500).nullable().optional(),
+  isCookingService: z.boolean().optional(),
+});
+
+const pinDeleteSchema = z.object({
+  pin: z.string().trim().min(1).max(20),
+  reason: z.string().trim().min(3).max(300),
 });
 
 const saveDraftSchema = z.object({
@@ -79,19 +87,27 @@ async function syncBookingDraftItems(
 
     const nowIso = new Date().toISOString();
     await serviceClient.from("food_orders").insert(
-      items.map((item) => ({
-        booking_id: bookingId,
-        menu_item_id: item.menuItemId ?? null,
-        item_name_snapshot: item.itemName,
-        category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
-        quantity: item.quantity,
-        unit_price_paise: item.unitPricePaise,
-        total_price_paise: item.quantity * item.unitPricePaise,
-        meal_slot: "LUNCH",
-        scheduled_for: nowIso,
-        is_custom_request: !item.menuItemId,
-        status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
-      }))
+      items.map((item) => {
+        const lineTotalPaise =
+          item.isCookingService && item.weightKg && item.weightKg > 0
+            ? Math.round(item.weightKg * item.unitPricePaise)
+            : item.quantity * item.unitPricePaise;
+        return {
+          booking_id: bookingId,
+          menu_item_id: item.menuItemId ?? null,
+          item_name_snapshot: item.itemName,
+          category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
+          quantity: item.quantity,
+          unit_price_paise: item.unitPricePaise,
+          total_price_paise: lineTotalPaise,
+          weight_kg: item.weightKg ?? null,
+          is_cooking_service: Boolean(item.isCookingService),
+          meal_slot: "LUNCH",
+          scheduled_for: nowIso,
+          is_custom_request: !item.menuItemId,
+          status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
+        };
+      })
     );
   }
 
@@ -660,4 +676,93 @@ export async function PATCH(
     roomTotalPaise: pricing.roomTotalPaise,
     finalBalancePaise: newBalance,
   });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ bookingId: string }> }
+) {
+  const auth = await authorizeApiRole(["owner", "manager"]);
+  if (!auth.ok) return auth.response;
+
+  const { bookingId } = await context.params;
+  if (!z.string().uuid().safeParse(bookingId).success) {
+    return NextResponse.json({ error: "Invalid booking ID" }, { status: 400 });
+  }
+
+  const rawBody = await request.json().catch(() => null);
+  const parsed = pinDeleteSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Security PIN and reason are required" },
+      { status: 400 }
+    );
+  }
+
+  const serviceClient = createServiceClient();
+  const [{ data: booking }, { data: homestay }] = await Promise.all([
+    serviceClient
+      .from("bookings")
+      .select("id, homestay_id, booking_code, bill_status")
+      .eq("id", bookingId)
+      .maybeSingle(),
+    serviceClient
+      .from("homestays")
+      .select("id, delete_pin_hash")
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (!booking) {
+    return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  const pinValid = verifyDeletePin(parsed.data.pin, homestay?.delete_pin_hash);
+  if (!pinValid) {
+    await writeAuditLog({
+      homestayId: booking.homestay_id,
+      actorId: auth.userId,
+      actorRole: auth.role,
+      action: "DELETE_PIN_FAILED",
+      entityType: "booking",
+      entityId: booking.id,
+      reason: parsed.data.reason,
+      metadata: { bookingCode: booking.booking_code },
+    });
+    return NextResponse.json(
+      { error: "Invalid Security PIN. Deletion blocked." },
+      { status: 403 }
+    );
+  }
+
+  await serviceClient
+    .from("bookings")
+    .update({
+      is_archived: true,
+      deleted_at: new Date().toISOString(),
+      deleted_by: auth.userId,
+      status: "CANCELLED",
+    })
+    .eq("id", booking.id);
+
+  await serviceClient
+    .from("booking_rooms")
+    .update({ status: "CANCELLED" })
+    .eq("booking_id", booking.id);
+
+  await writeAuditLog({
+    homestayId: booking.homestay_id,
+    actorId: auth.userId,
+    actorRole: auth.role,
+    action: "PIN_ARCHIVE_BOOKING",
+    entityType: "booking",
+    entityId: booking.id,
+    reason: parsed.data.reason,
+    metadata: {
+      bookingCode: booking.booking_code,
+      previousBillStatus: booking.bill_status,
+    },
+  });
+
+  return NextResponse.json({ deleted: true, id: booking.id });
 }

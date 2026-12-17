@@ -5,6 +5,8 @@ export interface PosFolioItemInput {
   itemName: string;
   quantity: number;
   unitPricePaise: number;
+  weightKg?: number | null;
+  isCookingService?: boolean;
 }
 
 export interface PosFolioCalculation {
@@ -29,10 +31,14 @@ export function calculatePosFolioBalance(params: {
   advancePaidPaise: number;
   gstEnabled?: boolean;
 }): PosFolioCalculation {
-  const foodTotalPaise = params.items.reduce(
-    (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.unitPricePaise),
-    0
-  );
+  const foodTotalPaise = params.items.reduce((sum, item) => {
+    if (item.isCookingService && item.weightKg && item.weightKg > 0) {
+      return sum + Math.round(item.weightKg * Math.max(0, item.unitPricePaise));
+    }
+    return (
+      sum + Math.max(0, item.quantity) * Math.max(0, item.unitPricePaise)
+    );
+  }, 0);
   const roomTotalPaise = Math.max(0, params.roomTotalPaise);
   const extraChargesPaise = Math.max(0, params.extraChargesPaise);
   const discountPaise = Math.max(0, params.discountPaise);
@@ -137,12 +143,21 @@ export function serializeCleanInvoice(params: {
     }
   >;
 }): CleanCustomerInvoice {
-  const cleanItems: CleanInvoiceItem[] = params.items.map((item) => ({
-    name: item.itemName,
-    quantity: item.quantity,
-    unitPricePaise: item.unitPricePaise,
-    lineTotalPaise: item.quantity * item.unitPricePaise,
-  }));
+  const cleanItems: CleanInvoiceItem[] = params.items.map((item) => {
+    const lineTotalPaise =
+      item.isCookingService && item.weightKg && item.weightKg > 0
+        ? Math.round(item.weightKg * Math.max(0, item.unitPricePaise))
+        : item.quantity * item.unitPricePaise;
+    return {
+      name:
+        item.isCookingService && item.weightKg
+          ? `${item.itemName} (${item.weightKg} kg)`
+          : item.itemName,
+      quantity: item.quantity,
+      unitPricePaise: item.unitPricePaise,
+      lineTotalPaise,
+    };
+  });
 
   const calc = calculatePosFolioBalance({
     roomTotalPaise: params.roomTotalPaise,
