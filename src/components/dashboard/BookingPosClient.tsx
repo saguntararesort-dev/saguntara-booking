@@ -18,6 +18,7 @@ import {
   type RoomChargeLine,
 } from "@/services/pos";
 import InvoiceTemplates from "./InvoiceTemplates";
+import SplitCheckoutModal from "./SplitCheckoutModal";
 import {
   enqueueSyncMutation,
   getOfflineDb,
@@ -126,6 +127,15 @@ export default function BookingPosClient({
         : "INV-DRAFT")
   );
   const [editedAt, setEditedAt] = useState<string | undefined>(initialEditedAt);
+  const [splitModalOpen, setSplitModalOpen] = useState(false);
+
+  const activeRoomLines = useMemo(
+    () =>
+      roomLines.filter(
+        (r) => r.status !== "CHECKED_OUT" && r.status !== "CANCELLED"
+      ),
+    [roomLines]
+  );
 
   async function handleToggleRoomMode(nextMode: "AC" | "NON_AC") {
     if (!online || billStatus === "FINALIZED") return;
@@ -1066,13 +1076,24 @@ export default function BookingPosClient({
                   {billStatus}
                 </span>
                 {billStatus === "DRAFT" ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowStayEditor((v) => !v)}
-                    className="text-[11px] font-semibold text-amber-800 hover:underline"
-                  >
-                    Edit Stay Dates
-                  </button>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowStayEditor((v) => !v)}
+                      className="text-[11px] font-semibold text-amber-800 hover:underline"
+                    >
+                      Edit Stay Dates
+                    </button>
+                    {activeRoomLines.length >= 2 && online && (
+                      <button
+                        type="button"
+                        onClick={() => setSplitModalOpen(true)}
+                        className="text-[11px] font-semibold text-sky-700 hover:underline"
+                      >
+                        Split / Early Checkout
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   isOwner && (
                     <button
@@ -1504,6 +1525,27 @@ export default function BookingPosClient({
           </button>
         </div>
       </div>
+
+      {/* Split Bill / Partial Early Checkout Modal */}
+      {splitModalOpen && (
+        <SplitCheckoutModal
+          bookingId={bookingId}
+          checkInDate={booking.check_in_date}
+          checkOutDate={booking.check_out_date}
+          activeRooms={activeRoomLines}
+          items={items}
+          templateId={templateId}
+          onClose={() => setSplitModalOpen(false)}
+          onSuccess={(splitInvoice) => {
+            setSplitModalOpen(false);
+            setInvoice(splitInvoice);
+            setStatusMsg(
+              "Partial split checkout settled! Departing room freed on calendar."
+            );
+            router.refresh();
+          }}
+        />
+      )}
 
       {/* Printable Clean Customer Invoice Modal (3 Templates + Switcher) */}
       {invoice && (

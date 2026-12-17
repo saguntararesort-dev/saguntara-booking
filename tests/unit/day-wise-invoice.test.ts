@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { groupItemsByDay, serializeCleanInvoice } from "@/services/pos";
+import {
+  calculateSplitCheckoutTotals,
+  groupItemsByDay,
+  serializeCleanInvoice,
+} from "@/services/pos";
 
 describe("Day-Wise Billing & Consolidated Checkout Invoice", () => {
   it("groups food/beverage/extra items chronologically by Day 1, Day 2, Day 3 with accurate subtotals", () => {
@@ -102,5 +106,21 @@ describe("Day-Wise Billing & Consolidated Checkout Invoice", () => {
     expect(invoice.foodTotalPaise).toBe(56000);
     expect(invoice.baseBalanceDuePaise).toBe(706000);
     expect(JSON.stringify(invoice)).not.toContain("purchase_price_paise");
+  });
+
+  it("computes prorated partial early checkout totals for departing rooms + assigned/shared food", () => {
+    const split = calculateSplitCheckoutTotals({
+      departingRooms: [
+        { nightlyRatePaise: 220000, checkInDate: "2026-12-17" },
+      ],
+      actualCheckOutDate: "2026-12-18",
+      assignedFoodTotalPaise: 45000,
+      sharedFoodSplitPaise: 10000,
+    });
+
+    expect(split.actualNights).toBe(1);
+    expect(split.departingRoomTotalPaise).toBe(220000);
+    expect(split.departingFoodTotalPaise).toBe(55000);
+    expect(split.departingGrandTotalPaise).toBe(275000);
   });
 });

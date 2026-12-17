@@ -44,6 +44,7 @@ export interface OfflineMenuRecord {
 }
 
 export interface DraftBillItem {
+  orderId?: string;
   menuItemId: string | null;
   itemName: string;
   quantity: number;

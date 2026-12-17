@@ -43,7 +43,7 @@ export default async function BookingBillPage({
       .maybeSingle(),
     supabase
       .from("food_orders")
-      .select("menu_item_id, item_name_snapshot, quantity, unit_price_paise, weight_kg, is_cooking_service, order_date")
+      .select("id, menu_item_id, item_name_snapshot, quantity, unit_price_paise, weight_kg, is_cooking_service, order_date")
       .eq("booking_id", bookingId)
       .order("order_date", { ascending: true })
       .order("created_at", { ascending: true }),
@@ -60,7 +60,7 @@ export default async function BookingBillPage({
       .not("menu_item_id", "is", null),
     supabase
       .from("booking_rooms")
-      .select("room_id, check_in_date, check_out_date, nightly_rate_paise, selected_mode, rooms(room_number, name)")
+      .select("id, room_id, check_in_date, check_out_date, nightly_rate_paise, selected_mode, status, rooms(room_number, name)")
       .eq("booking_id", bookingId),
     supabase
       .from("invoices")
@@ -103,6 +103,7 @@ export default async function BookingBillPage({
   }
 
   const initialItems: DraftBillItem[] = (orders ?? []).map((o) => ({
+    orderId: o.id,
     menuItemId: o.menu_item_id,
     itemName: o.item_name_snapshot,
     quantity: o.quantity,
@@ -123,9 +124,12 @@ export default async function BookingBillPage({
       ) || 1
     );
     return {
+      bookingRoomId: br.id,
+      roomId: br.room_id,
       roomNumber: r?.room_number ?? "",
       roomName: r?.name ?? "Room",
       selectedMode: br.selected_mode,
+      status: br.status,
       nights,
       nightlyRatePaise: br.nightly_rate_paise,
       totalPaise: br.nightly_rate_paise * nights,
