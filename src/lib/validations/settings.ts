@@ -22,6 +22,8 @@ export const homestaySettingsSchema = z.object({
   gstEnabled: z.boolean().optional(),
   gstin: z.string().trim().max(20).regex(/^[A-Z0-9]*$/i).optional().or(z.literal("")),
   googleReviewUrl: z.string().trim().url().optional().or(z.literal("")),
+  deletePin: z.string().trim().min(3).max(12).regex(/^[0-9a-zA-Z]+$/).optional().or(z.literal("")),
+  perKgCookingRatePaise: z.number().int().min(0).max(500000).optional(),
   checkInTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   checkOutTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   foodRulesEn: z.string().trim().min(5).max(1000).regex(safeTextRegex),

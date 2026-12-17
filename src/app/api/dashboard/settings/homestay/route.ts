@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import { homestaySettingsSchema } from "@/lib/validations/settings";
 import { createServiceClient } from "@/lib/supabase/server";
+import { hashDeletePin } from "@/services/pin";
 
 export async function POST(request: Request) {
   const auth = await authorizeApiRole(["owner"]);
@@ -43,6 +44,10 @@ export async function POST(request: Request) {
     ...(d.gstin !== undefined ? { gstin: d.gstin || null } : {}),
     ...(d.googleReviewUrl !== undefined
       ? { google_review_url: d.googleReviewUrl || null }
+      : {}),
+    ...(d.deletePin ? { delete_pin_hash: hashDeletePin(d.deletePin) } : {}),
+    ...(d.perKgCookingRatePaise !== undefined
+      ? { per_kg_cooking_rate_paise: d.perKgCookingRatePaise }
       : {}),
     check_in_time: d.checkInTime,
     check_out_time: d.checkOutTime,

@@ -33,6 +33,7 @@ interface HomestayData {
   gst_enabled?: boolean;
   gstin?: string | null;
   google_review_url?: string | null;
+  per_kg_cooking_rate_paise?: number;
   check_in_time: string;
   check_out_time: string;
   food_rules_en: string;
@@ -133,6 +134,10 @@ export default function SettingsClient({
   const [gstin, setGstin] = useState(initialHomestay?.gstin ?? "");
   const [googleReviewUrl, setGoogleReviewUrl] = useState(
     initialHomestay?.google_review_url ?? ""
+  );
+  const [deletePin, setDeletePin] = useState("");
+  const [perKgCookingRupees, setPerKgCookingRupees] = useState(
+    String((initialHomestay?.per_kg_cooking_rate_paise ?? 25000) / 100)
   );
   const [deleteRoomTarget, setDeleteRoomTarget] = useState<RoomData | null>(
     null
@@ -259,6 +264,11 @@ export default function SettingsClient({
         gstEnabled,
         gstin,
         googleReviewUrl,
+        deletePin: deletePin.trim() || undefined,
+        perKgCookingRatePaise: Math.max(
+          0,
+          Math.round((Number(perKgCookingRupees) || 0) * 100)
+        ),
         checkInTime,
         checkOutTime,
         foodRulesEn,
@@ -652,6 +662,26 @@ export default function SettingsClient({
                 />
               )}
             </div>
+            <label className="text-xs font-medium text-stone-700">
+              Delete-Lock Security PIN (leave blank to keep current; default: 123)
+              <input
+                type="password"
+                placeholder="New PIN (3-12 chars)"
+                value={deletePin}
+                onChange={(e) => setDeletePin(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-xs font-medium text-stone-700">
+              Default Per-Kg Cooking Rate (INR/kg for Guest-Brought Fish)
+              <input
+                type="number"
+                min={0}
+                value={perKgCookingRupees}
+                onChange={(e) => setPerKgCookingRupees(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+              />
+            </label>
         </div>
         <button
           type="submit"
