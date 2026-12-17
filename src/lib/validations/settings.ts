@@ -118,6 +118,8 @@ export const createMenuItemSchema = z.object({
   lowStockLimit: z.number().int().min(0).default(5),
   supplierName: z.string().trim().max(120).regex(safeTextRegex).optional(),
   barcode: z.string().trim().max(64).regex(safeTextRegex).optional(),
+  itemCode: z.string().trim().max(32).regex(/^[A-Za-z0-9-_]*$/).optional(),
+  isPriceEditable: z.boolean().default(true),
   searchKeywords: z.string().trim().max(200).regex(safeTextRegex).optional(),
   subCategory: z.string().trim().max(60).regex(safeTextRegex).optional(),
   prepTimeMins: z.number().int().min(0).max(1440).default(0),

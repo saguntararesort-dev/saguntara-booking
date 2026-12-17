@@ -34,6 +34,8 @@ export interface OfflineMenuRecord {
   current_stock: number;
   low_stock_limit: number;
   barcode?: string | null;
+  item_code?: string | null;
+  is_price_editable?: boolean;
   search_keywords?: string | null;
   image_url: string | null;
   is_available: boolean;

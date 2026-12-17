@@ -12,10 +12,19 @@ interface RoomOption {
   base_rate_paise: number;
 }
 
+export interface BookedBlockLite {
+  roomId: string;
+  checkInDate: string;
+  checkOutDate: string;
+  status: string;
+}
+
 export default function WalkInBookingForm({
   rooms,
+  bookedBlocks = [],
 }: {
   rooms: RoomOption[];
+  bookedBlocks?: BookedBlockLite[];
 }) {
   const router = useRouter();
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(
@@ -130,20 +139,32 @@ export default function WalkInBookingForm({
         </span>
         <div className="flex flex-wrap gap-2">
           {rooms.map((r) => {
-            const checked = selectedRoomIds.includes(r.id);
+            const isBooked = bookedBlocks.some(
+              (b) =>
+                b.roomId === r.id &&
+                b.status !== "CANCELLED" &&
+                b.status !== "CHECKED_OUT" &&
+                b.checkInDate < checkOutDate &&
+                b.checkOutDate > checkInDate
+            );
+            const checked = selectedRoomIds.includes(r.id) && !isBooked;
             return (
               <button
                 key={r.id}
                 type="button"
+                disabled={isBooked}
                 onClick={() => toggleRoomSelection(r.id)}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  checked
-                    ? "border-amber-800 bg-amber-800 text-white"
-                    : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                  isBooked
+                    ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 line-through"
+                    : checked
+                      ? "border-amber-800 bg-amber-800 text-white"
+                      : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                 }`}
               >
                 #{r.room_number} {r.name} ({r.category},{" "}
                 {formatInr(r.base_rate_paise)}/nt)
+                {isBooked ? " [Booked]" : ""}
               </button>
             );
           })}

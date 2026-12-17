@@ -46,6 +46,8 @@ export async function POST(request: Request) {
       low_stock_limit: d.lowStockLimit,
       supplier_name: d.supplierName ?? null,
       barcode: d.barcode || null,
+      item_code: d.itemCode || null,
+      is_price_editable: d.isPriceEditable,
       search_keywords: d.searchKeywords || null,
       sub_category: d.subCategory || null,
       prep_time_mins: d.prepTimeMins ?? 0,
