@@ -60,6 +60,7 @@ export interface DashboardMenuItem {
     | "LITER"
     | "GLASS"
     | "THALI"
+    | "CUP"
     | "NIGHT";
   pieces_or_portion: string | null;
   price_paise: number;
@@ -143,7 +144,7 @@ export default function DashboardInventorySection({
   const [formDietType, setFormDietType] = useState<DietType>("VEG");
   const [formSubCategory, setFormSubCategory] = useState("Thali");
   const [formUnit, setFormUnit] = useState<
-    "PLATE" | "THALI" | "PIECE" | "GLASS" | "BOTTLE"
+    "PLATE" | "THALI" | "PIECE" | "GLASS" | "BOTTLE" | "CUP"
   >("PLATE");
   const [formPortion, setFormPortion] = useState("");
   const [formBasePrice, setFormBasePrice] = useState("100");
@@ -198,6 +199,7 @@ export default function DashboardInventorySection({
       m.cuisine_type === "BEVERAGE" ||
       m.unit === "BOTTLE" ||
       m.unit === "GLASS" ||
+      m.unit === "CUP" ||
       m.unit === "CAN" ||
       (m.item_code ?? "").toUpperCase().startsWith("BV-")
     ) {
@@ -210,7 +212,6 @@ export default function DashboardInventorySection({
   }
 
   function inferDietType(m: DashboardMenuItem): DietType {
-    if (classifyMenuItem(m) === "BEVERAGE") return "BEVERAGE";
     if (m.category === "FISH" || m.category === "CHICKEN") return "NON_VEG";
     return "VEG";
   }
@@ -1483,6 +1484,7 @@ export default function DashboardInventorySection({
                               | "PIECE"
                               | "GLASS"
                               | "BOTTLE"
+                              | "CUP"
                           )
                         }
                         className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-xs dark:border-[#292524] dark:bg-[#141210]"
@@ -1492,6 +1494,7 @@ export default function DashboardInventorySection({
                         <option value="PIECE">Piece</option>
                         <option value="GLASS">Glass</option>
                         <option value="BOTTLE">Bottle</option>
+                        <option value="CUP">Cup</option>
                       </select>
                     </label>
                     <label className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">

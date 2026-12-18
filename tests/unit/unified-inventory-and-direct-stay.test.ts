@@ -13,6 +13,7 @@ import {
   nextIncrementedCode,
 } from "@/lib/inventory-autofill";
 import { formatDateDDMMYYYY, parseDDMMYYYYToISO } from "@/lib/date";
+import { additionalMenuItems } from "@/lib/seed/additional-menu-items";
 
 describe("Unified Inventory & Direct Walk-In Validations", () => {
   const validUuid = "11111111-1111-4111-8111-111111111111";
@@ -199,5 +200,42 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
       imageUrl: "data:image/webp;base64,UklGRh4AAABXRUJQVlA4",
     });
     expect(menuPatch.success).toBe(true);
+  });
+
+  it("validates all 24 additionalMenuItems without colliding with existing codes", () => {
+    expect(additionalMenuItems).toHaveLength(24);
+    const existingCodes = new Set([
+      "FD-CTH-01",
+      "FD-VTH-01",
+      "FD-SLD-L",
+      "FD-SLD-S",
+      "FD-STH-01",
+    ]);
+    const seenCodes = new Set<string>();
+
+    for (const item of additionalMenuItems) {
+      expect(existingCodes.has(item.code)).toBe(false);
+      expect(seenCodes.has(item.code)).toBe(false);
+      seenCodes.add(item.code);
+
+      const normalizedUnit =
+        item.unit === "Full Thali" ? "THALI" : item.unit.toUpperCase();
+      const parsed = createMenuItemSchema.safeParse({
+        homestayId: validUuid,
+        itemCode: item.code,
+        nameEn: item.name,
+        nameHi: item.name,
+        nameMr: item.name,
+        category: item.isVeg ? "VEG" : "FISH",
+        pricePaise: item.rate * 100,
+        itemType: item.category === "BEVERAGES" ? "RETAIL" : "IN_HOUSE",
+        cuisineType: item.category === "BEVERAGES" ? "BEVERAGE" : "MALVANI_AUTHENTIC",
+        unit: normalizedUnit,
+        searchKeywords: item.keywords,
+        showOnBookingSite: item.showOnBookingPage,
+        showOnBookingPage: item.showOnBookingPage,
+      });
+      expect(parsed.success).toBe(true);
+    }
   });
 });

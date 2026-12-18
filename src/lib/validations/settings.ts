@@ -134,7 +134,7 @@ export const createMenuItemSchema = z.object({
     .nullable()
     .optional(),
   unit: z
-    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "NIGHT"])
+    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "CUP", "NIGHT"])
     .default("PLATE"),
   piecesOrPortion: z.string().trim().max(80).regex(safeTextRegex).optional(),
   purchasePricePaise: z.number().int().min(0).default(0),
@@ -176,7 +176,7 @@ export const toggleMenuItemSchema = z.object({
     .optional(),
   subCategory: z.string().trim().max(60).regex(safeTextRegex).nullable().optional(),
   unit: z
-    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "NIGHT"])
+    .enum(["PLATE", "BOTTLE", "CAN", "PIECE", "PACK", "KG", "LITER", "GLASS", "THALI", "CUP", "NIGHT"])
     .optional(),
   piecesOrPortion: z.string().trim().max(80).regex(safeTextRegex).nullable().optional(),
   pricePaise: z.number().int().min(0).optional(),
