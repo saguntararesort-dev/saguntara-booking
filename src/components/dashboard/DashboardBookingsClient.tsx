@@ -325,6 +325,11 @@ export default function DashboardBookingsClient({
                         >
                           {b.bill_status}
                         </span>
+                        {b.advance_paid_paise > 0 && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            Adv Paid: {formatInr(b.advance_paid_paise)}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-[#92400E] dark:text-[#F59E0B]">
@@ -378,7 +383,8 @@ export default function DashboardBookingsClient({
                               {statusBusyId === b.id ? "..." : "Check-Out"}
                             </button>
                           )}
-                        {b.final_balance_paise > 0 &&
+                        {b.status === "PENDING_PAYMENT" &&
+                          b.advance_paid_paise <= 0 &&
                           b.bill_status !== "FINALIZED" && (
                             <button
                               type="button"
@@ -430,16 +436,44 @@ export default function DashboardBookingsClient({
             <p className="text-xs text-stone-600">
               {advanceTarget.booking_code} &middot; {advanceTarget.guest_name}
             </p>
-            <label className="block text-xs font-medium text-stone-700">
-              Amount Received (INR)
+            <label className="block text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              <div className="flex items-center justify-between">
+                <span>Amount Received (INR)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAdvAmountRupees(
+                      String(
+                        Math.round(
+                          (advanceTarget.room_total_paise * 0.5) / 100
+                        ) || 500
+                      )
+                    )
+                  }
+                  className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-200 dark:bg-[#292524] dark:text-[#F59E0B]"
+                >
+                  Use 50% (
+                  {formatInr(
+                    Math.round(advanceTarget.room_total_paise * 0.5)
+                  )}
+                  )
+                </button>
+              </div>
               <input
-                type="number"
-                min={1}
+                type="text"
+                inputMode="numeric"
                 required
                 value={advAmountRupees}
-                onChange={(e) => setAdvAmountRupees(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) =>
+                  setAdvAmountRupees(e.target.value.replace(/[^0-9]/g, ""))
+                }
+                placeholder="Enter exact advance amount"
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
               />
+              <span className="mt-1 block text-[11px] text-stone-500 dark:text-[#A8A29E]">
+                Stay Total: {formatInr(advanceTarget.room_total_paise)} &middot; You can enter 50% or any exact/lesser amount received.
+              </span>
             </label>
             <label className="block text-xs font-medium text-stone-700">
               Payment Mode

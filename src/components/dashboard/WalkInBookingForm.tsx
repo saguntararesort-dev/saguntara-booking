@@ -860,15 +860,33 @@ export default function WalkInBookingForm({
                   </select>
                 </label>
                 <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
-                  Advance Amount (₹)
+                  <div className="flex items-center justify-between gap-1">
+                    <span>Advance Amount (₹)</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManualAdvanceRupees(
+                          String(Math.round(estimatedHalfAdvancePaise / 100))
+                        )
+                      }
+                      className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-200"
+                    >
+                      50%: {formatInr(estimatedHalfAdvancePaise)}
+                    </button>
+                  </div>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
                     placeholder={String(
                       Math.round(estimatedHalfAdvancePaise / 100)
                     )}
                     value={manualAdvanceRupees}
-                    onChange={(e) => setManualAdvanceRupees(e.target.value)}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    onChange={(e) =>
+                      setManualAdvanceRupees(
+                        e.target.value.replace(/[^0-9]/g, "")
+                      )
+                    }
                     className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-[#292524] dark:bg-[#1C1917]"
                   />
                 </label>
