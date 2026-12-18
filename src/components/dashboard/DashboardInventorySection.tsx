@@ -414,7 +414,17 @@ export default function DashboardInventorySection({
         });
         const data = await res.json();
         if (!res.ok) {
-          setToast(data.error ?? "Failed to save room");
+          const fieldSummary =
+            data.details && typeof data.details === "object"
+              ? Object.entries(data.details as Record<string, string[]>)
+                  .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
+                  .join(" | ")
+              : "";
+          setToast(
+            fieldSummary
+              ? `${data.error ?? "Failed to save room"} (${fieldSummary})`
+              : (data.error ?? "Failed to save room")
+          );
           return;
         }
         setToast(
