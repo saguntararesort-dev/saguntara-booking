@@ -221,11 +221,26 @@ export default function BookingPosClient({
         }
 
         const cachedDraft = await db.draft_bills.get(bookingId);
-        if (cachedDraft && (cachedDraft.items.length > 0 || !initialBooking)) {
+        const cloudUpdatedAt = initialBooking?.updated_at ?? "";
+        const localIsNewer =
+          Boolean(cachedDraft) &&
+          (!initialBooking ||
+            (cachedDraft!.updatedAt ?? "") > cloudUpdatedAt);
+
+        if (cachedDraft && localIsNewer && (cachedDraft.items.length > 0 || !initialBooking)) {
           setItems(cachedDraft.items);
           setExtraChargesRupees(String(cachedDraft.extraChargesPaise / 100));
           setDiscountRupees(String(cachedDraft.discountPaise / 100));
           setBillStatus(cachedDraft.billStatus);
+        } else if (initialBooking) {
+          await db.draft_bills.put({
+            bookingId,
+            items: initialItems,
+            extraChargesPaise: initialBooking.extra_charges_paise,
+            discountPaise: initialBooking.discount_paise,
+            billStatus: initialBooking.bill_status,
+            updatedAt: cloudUpdatedAt || new Date().toISOString(),
+          });
         }
       } catch {
         // IndexedDB optional fallback
@@ -238,7 +253,7 @@ export default function BookingPosClient({
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, [bookingId, initialBooking, initialMenu]);
+  }, [bookingId, initialBooking, initialItems, initialMenu]);
 
   const extraChargesPaise = Math.max(
     0,
@@ -434,59 +449,75 @@ export default function BookingPosClient({
     ]
   );
 
-  // Auto-Draft Saving on every item / charge change
+  // Auto-Draft Saving on every item / charge change (debounced 250ms for zero UI lag)
   useEffect(() => {
     if (!booking || billStatus !== "DRAFT") return;
-    void persistDraftLocally("DRAFT");
+    const timer = window.setTimeout(() => {
+      void persistDraftLocally("DRAFT");
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [booking, billStatus, persistDraftLocally]);
 
-  const handleSaveDraft = useCallback(async () => {
-    if (!booking) return;
-    setBusy(true);
-    setStatusMsg(null);
-    const idempotencyKey = `draft-${bookingId}-${Date.now()}`;
-    await persistDraftLocally("DRAFT");
+  const handleSaveDraft = useCallback(
+    async (redirectToOperations = false) => {
+      if (!booking) return;
+      setBusy(true);
+      setStatusMsg(null);
+      const idempotencyKey = `draft-${bookingId}-${Date.now()}`;
 
-    try {
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        const db = getOfflineDb();
-        await enqueueSyncMutation(db, {
-          idempotencyKey,
-          action: "SAVE_DRAFT",
-          payload: { bookingId, items, extraChargesPaise, discountPaise },
-        });
-        window.dispatchEvent(new Event("saguntara-sync-updated"));
-        setStatusMsg("Offline: Draft saved locally and queued for Sync Cloud.");
-      } else {
-        const res = await fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items,
-            extraChargesPaise,
-            discountPaise,
-            idempotencyKey,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setStatusMsg(data.error ?? "Failed to save draft");
+      try {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const db = getOfflineDb();
+          await Promise.all([
+            persistDraftLocally("DRAFT"),
+            enqueueSyncMutation(db, {
+              idempotencyKey,
+              action: "SAVE_DRAFT",
+              payload: { bookingId, items, extraChargesPaise, discountPaise },
+            }),
+          ]);
+          window.dispatchEvent(new Event("saguntara-sync-updated"));
+          setStatusMsg(
+            "Offline: Draft saved locally and queued for Sync Cloud."
+          );
+          if (redirectToOperations) router.push("/dashboard");
         } else {
-          setBillStatus("DRAFT");
-          setStatusMsg("Draft bill saved to cloud!");
+          const [, res] = await Promise.all([
+            persistDraftLocally("DRAFT"),
+            fetch(`/api/dashboard/bookings/${bookingId}/bill`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                items,
+                extraChargesPaise,
+                discountPaise,
+                idempotencyKey,
+              }),
+            }),
+          ]);
+          const data = await res.json();
+          if (!res.ok) {
+            setStatusMsg(data.error ?? "Failed to save draft");
+          } else {
+            setBillStatus("DRAFT");
+            setStatusMsg("Draft bill saved! Ready for next day's orders.");
+            if (redirectToOperations) router.push("/dashboard");
+          }
         }
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }, [
-    booking,
-    bookingId,
-    discountPaise,
-    extraChargesPaise,
-    items,
-    persistDraftLocally,
-  ]);
+    },
+    [
+      booking,
+      bookingId,
+      discountPaise,
+      extraChargesPaise,
+      items,
+      persistDraftLocally,
+      router,
+    ]
+  );
 
   const handleFinalizeCashAndPrint = useCallback(async () => {
     if (!booking) return;
@@ -782,13 +813,25 @@ export default function BookingPosClient({
   return (
     <div className="space-y-4">
       <div className="relative flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link
-          href="/dashboard"
-          prefetch
-          className="text-xs font-semibold text-amber-800 hover:underline"
-        >
-          &larr; Back to Operations
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/dashboard"
+            prefetch
+            className="text-xs font-semibold text-amber-800 hover:underline dark:text-[#F59E0B]"
+          >
+            &larr; Back to Operations
+          </Link>
+          {billStatus === "DRAFT" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleSaveDraft(true)}
+              className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-[#92400E] dark:bg-[#292524] dark:text-[#F59E0B]"
+            >
+              Save Draft &amp; Back
+            </button>
+          )}
+        </div>
 
         <div className="flex items-center gap-2">
           <span className="rounded-md bg-stone-100 px-2 py-1 font-mono text-[11px] font-semibold text-stone-600 dark:bg-[#292524] dark:text-[#A8A29E]">
