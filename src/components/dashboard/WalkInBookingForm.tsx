@@ -239,7 +239,8 @@ export default function WalkInBookingForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (selectedRoomIds.length === 0) {
+    const activeSelectedRoomIds = selectedRoomsList.map((r) => r.id);
+    if (activeSelectedRoomIds.length === 0) {
       setStatus("Please select at least one available room.");
       return;
     }
@@ -251,7 +252,7 @@ export default function WalkInBookingForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          roomIds: selectedRoomIds,
+          roomIds: activeSelectedRoomIds,
           roomModes,
           source,
           bookingType:
