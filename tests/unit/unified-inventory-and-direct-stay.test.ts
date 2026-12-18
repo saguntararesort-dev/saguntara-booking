@@ -194,6 +194,32 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
     });
     expect(room.success).toBe(true);
 
+    const roomWithoutImage = createRoomSchema.safeParse({
+      homestayId: validUuid,
+      itemCode: "RM-109",
+      name: "mountain view family room",
+      roomNumber: "109",
+      category: "NON_AC",
+      roomCategory: "Family",
+      defaultAcMode: "NON_AC",
+      maxAdults: 5,
+      maxChildren: 2,
+      baseRatePaise: 250000,
+      allowAcSwitch: true,
+      nonAcRatePaise: 250000,
+      extraAdultRatePaise: 50000,
+      baseCapacity: 5,
+      maxCapacity: 6,
+      extraBedAllowed: true,
+      extraBedRate: 500,
+      showOnBookingPage: true,
+      imageUrl: null,
+      bedType: "QUEEN",
+      description: "1 Double Bed, 1 queen bed 2 extra bed",
+      searchKeywords: "room109, 109, r109",
+    });
+    expect(roomWithoutImage.success).toBe(true);
+
     const menuPatch = toggleMenuItemSchema.safeParse({
       menuItemId: validUuid,
       showOnBookingPage: false,

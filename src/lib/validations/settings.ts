@@ -83,7 +83,7 @@ export const createRoomSchema = z.object({
   maxChildren: z.number().int().min(0).max(10),
   amenities: z.array(z.string().trim().min(1).max(40).regex(safeTextRegex)).default([]),
   description: z.string().trim().max(500).regex(safeTextRegex).optional(),
-  imageUrl: imageUrlOrDataUri.optional(),
+  imageUrl: imageUrlOrDataUri.nullable().optional(),
   photos: roomPhotosSchema.optional(),
 });
 
@@ -148,7 +148,7 @@ export const createMenuItemSchema = z.object({
   searchKeywords: z.string().trim().max(200).regex(safeTextRegex).optional(),
   subCategory: z.string().trim().max(60).regex(safeTextRegex).optional(),
   prepTimeMins: z.number().int().min(0).max(1440).default(0),
-  imageUrl: imageUrlOrDataUri.optional(),
+  imageUrl: imageUrlOrDataUri.nullable().optional(),
   showOnBookingSite: z.boolean().default(true),
   showOnBookingPage: z.boolean().optional(),
 });
