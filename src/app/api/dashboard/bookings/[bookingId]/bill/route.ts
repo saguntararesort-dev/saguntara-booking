@@ -221,7 +221,9 @@ export async function GET(
       dbClient
         .from("food_orders")
         .select("menu_item_id, quantity")
-        .not("menu_item_id", "is", null),
+        .not("menu_item_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(500),
     ]);
 
   if (bookingErr) {
@@ -251,7 +253,9 @@ export async function GET(
       dbClient
         .from("food_orders")
         .select("menu_item_id, quantity")
-        .not("menu_item_id", "is", null),
+        .not("menu_item_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(500),
     ]);
     booking = retry[0].data;
     bookingErr = retry[0].error;

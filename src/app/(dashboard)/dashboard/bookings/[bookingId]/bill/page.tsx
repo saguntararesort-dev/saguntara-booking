@@ -57,7 +57,9 @@ export default async function BookingBillPage({
     supabase
       .from("food_orders")
       .select("menu_item_id, quantity")
-      .not("menu_item_id", "is", null),
+      .not("menu_item_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(500),
     supabase
       .from("booking_rooms")
       .select("id, room_id, check_in_date, check_out_date, nightly_rate_paise, selected_mode, status, rooms(room_number, name)")
