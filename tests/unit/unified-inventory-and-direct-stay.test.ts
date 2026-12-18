@@ -6,7 +6,7 @@ import {
   toggleMenuItemSchema,
   updateRoomSchema,
 } from "@/lib/validations/settings";
-import { walkInBookingSchema } from "@/lib/validations/dashboard";
+import { editBookingSchema, walkInBookingSchema } from "@/lib/validations/dashboard";
 import {
   buildFoodAutoFill,
   buildRoomAutoFill,
@@ -263,5 +263,38 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
       });
       expect(parsed.success).toBe(true);
     }
+  });
+
+  it("validates editBookingSchema for guest, phone, dates, roomIds, and advancePaidPaise", () => {
+    const valid = editBookingSchema.safeParse({
+      guestName: "Abhay Shelar",
+      guestPhone: "8806505353",
+      checkInDate: "2027-01-01",
+      checkOutDate: "2027-01-04",
+      roomIds: [validUuid],
+      advancePaidPaise: 150000,
+      editReason: "Adjusted advance and assigned room",
+    });
+    expect(valid.success).toBe(true);
+
+    const badDates = editBookingSchema.safeParse({
+      guestName: "Abhay Shelar",
+      guestPhone: "8806505353",
+      checkInDate: "2027-01-04",
+      checkOutDate: "2027-01-01",
+      roomIds: [validUuid],
+      advancePaidPaise: 150000,
+    });
+    expect(badDates.success).toBe(false);
+
+    const negativeAdvance = editBookingSchema.safeParse({
+      guestName: "Abhay Shelar",
+      guestPhone: "8806505353",
+      checkInDate: "2027-01-01",
+      checkOutDate: "2027-01-04",
+      roomIds: [validUuid],
+      advancePaidPaise: -100,
+    });
+    expect(negativeAdvance.success).toBe(false);
   });
 });

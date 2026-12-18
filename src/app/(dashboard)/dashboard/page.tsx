@@ -17,7 +17,9 @@ export default async function DashboardPage() {
   ] = await Promise.all([
     supabase
       .from("rooms")
-      .select("id, name, room_number, is_active, housekeeping_status")
+      .select(
+        "id, name, room_number, category, base_rate_paise, non_ac_rate_paise, is_active, housekeeping_status"
+      )
       .eq("is_active", true)
       .eq("is_archived", false)
       .order("room_number", { ascending: true }),
@@ -140,8 +142,19 @@ export default async function DashboardPage() {
       />
 
       <DashboardBookingsClient
+        rooms={activeRooms.map((r) => ({
+          id: r.id,
+          name: r.name,
+          room_number: r.room_number,
+          category: r.category,
+          base_rate_paise: r.base_rate_paise,
+          non_ac_rate_paise: r.non_ac_rate_paise,
+        }))}
         initialBookings={allBookings.map((b): DashboardBookingRow => {
           const room = Array.isArray(b.rooms) ? b.rooms[0] : b.rooms;
+          const assignedIds = (bookingRooms ?? [])
+            .filter((br) => br.booking_id === b.id)
+            .map((br) => br.room_id);
           return {
             id: b.id,
             booking_code: b.booking_code,
@@ -152,6 +165,7 @@ export default async function DashboardPage() {
             status: b.status,
             source: b.source,
             room_id: b.room_id,
+            room_ids: assignedIds.length > 0 ? assignedIds : [b.room_id],
             room_name: room?.name ?? "Room",
             room_number: room?.room_number ?? "",
             room_total_paise: b.room_total_paise,
