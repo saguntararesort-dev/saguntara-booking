@@ -588,7 +588,7 @@ export type Database = {
           item_type: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
           cuisine_type: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
           meal_slot: "NASHTA" | "LUNCH" | "DINNER" | "SNACKS" | "ALL_DAY" | null;
-          unit: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+          unit: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "CUP" | "NIGHT";
           pieces_or_portion: string | null;
           purchase_price_paise: number;
           current_stock: number;
@@ -624,7 +624,7 @@ export type Database = {
           item_type?: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
           cuisine_type?: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
           meal_slot?: "NASHTA" | "LUNCH" | "DINNER" | "SNACKS" | "ALL_DAY" | null;
-          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "CUP" | "NIGHT";
           pieces_or_portion?: string | null;
           purchase_price_paise?: number;
           current_stock?: number;
@@ -660,7 +660,7 @@ export type Database = {
           item_type?: "IN_HOUSE" | "RETAIL" | "OUTSOURCED";
           cuisine_type?: "MALVANI_AUTHENTIC" | "INDIAN" | "CHINESE" | "BEVERAGE" | "OTHER" | null;
           meal_slot?: "NASHTA" | "LUNCH" | "DINNER" | "SNACKS" | "ALL_DAY" | null;
-          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "NIGHT";
+          unit?: "PLATE" | "BOTTLE" | "CAN" | "PIECE" | "PACK" | "KG" | "LITER" | "GLASS" | "THALI" | "CUP" | "NIGHT";
           pieces_or_portion?: string | null;
           purchase_price_paise?: number;
           current_stock?: number;
