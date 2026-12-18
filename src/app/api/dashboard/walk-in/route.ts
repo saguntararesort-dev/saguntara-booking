@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import { walkInBookingSchema } from "@/lib/validations/dashboard";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { calculateRoomPricing } from "@/services/pricing";
 
 export async function POST(request: Request) {
@@ -27,11 +27,31 @@ export async function POST(request: Request) {
   );
   const serviceClient = createServiceClient();
 
-  const { data: rooms } = await serviceClient
+  let { data: rooms, error: roomsError } = await serviceClient
     .from("rooms")
     .select("*")
     .in("id", targetRoomIds)
     .eq("is_active", true);
+
+  let dbClient = serviceClient;
+  if (roomsError) {
+    const userClient = await createClient();
+    const retry = await userClient
+      .from("rooms")
+      .select("*")
+      .in("id", targetRoomIds)
+      .eq("is_active", true);
+    if (!retry.error) {
+      rooms = retry.data;
+      roomsError = null;
+      dbClient = userClient;
+    } else {
+      return NextResponse.json(
+        { error: `Failed to verify selected rooms: ${roomsError.message}` },
+        { status: 500 }
+      );
+    }
+  }
 
   if (!rooms || rooms.length !== targetRoomIds.length) {
     return NextResponse.json(
@@ -49,7 +69,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: seasonalRates } = await serviceClient
+  const { data: seasonalRates } = await dbClient
     .from("seasonal_pricing")
     .select("room_id, start_date, end_date, nightly_rate_paise")
     .in("room_id", targetRoomIds)
@@ -137,7 +157,7 @@ export async function POST(request: Request) {
     .toString("hex")
     .toUpperCase()}`;
 
-  const { data: booking, error: insertError } = await serviceClient
+  const { data: booking, error: insertError } = await dbClient
     .from("bookings")
     .insert({
       booking_code: bookingCode,
@@ -179,7 +199,7 @@ export async function POST(request: Request) {
   }
 
   // Insert multi-room rows into booking_rooms (enforces btree_gist overlap lock per room)
-  const { error: brError } = await serviceClient.from("booking_rooms").insert(
+  const { error: brError } = await dbClient.from("booking_rooms").insert(
     roomBookingsPayload.map((rb) => ({
       booking_id: booking.id,
       room_id: rb.room_id,
@@ -192,7 +212,7 @@ export async function POST(request: Request) {
   );
 
   if (brError) {
-    await serviceClient.from("bookings").delete().eq("id", booking.id);
+    await dbClient.from("bookings").delete().eq("id", booking.id);
     return NextResponse.json(
       {
         error:
@@ -205,7 +225,7 @@ export async function POST(request: Request) {
   }
 
   if (advancePaidPaise > 0) {
-    await serviceClient.from("payments").insert({
+    await dbClient.from("payments").insert({
       booking_id: booking.id,
       payment_type: "ADVANCE",
       mode: input.manualPaymentMode ?? "UPI_QR",

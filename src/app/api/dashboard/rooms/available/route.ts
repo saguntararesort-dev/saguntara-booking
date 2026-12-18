@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRole } from "@/lib/auth/rbac";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const querySchema = z
   .object({
@@ -30,15 +30,15 @@ export async function GET(request: Request) {
   }
 
   const { checkIn, checkOut } = parsed.data;
-  const serviceClient = createServiceClient();
+  let dbClient = createServiceClient();
 
-  const [
+  let [
     { data: rooms, error: roomsErr },
     { data: bookedRooms },
     { data: directBookings },
     { data: otaBlocks },
   ] = await Promise.all([
-    serviceClient
+    dbClient
       .from("rooms")
       .select(
         "id, name, room_number, category, room_category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, base_capacity, max_capacity, extra_bed_allowed, extra_bed_rate, max_adults, max_children"
@@ -46,20 +46,20 @@ export async function GET(request: Request) {
       .eq("is_active", true)
       .eq("is_archived", false)
       .order("room_number", { ascending: true }),
-    serviceClient
+    dbClient
       .from("booking_rooms")
       .select("room_id")
       .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"])
       .lt("check_in_date", checkOut)
       .gt("check_out_date", checkIn),
-    serviceClient
+    dbClient
       .from("bookings")
       .select("room_id")
       .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"])
       .eq("is_archived", false)
       .lt("check_in_date", checkOut)
       .gt("check_out_date", checkIn),
-    serviceClient
+    dbClient
       .from("external_calendar_blocks")
       .select("room_id")
       .lt("start_date", checkOut)
@@ -67,8 +67,45 @@ export async function GET(request: Request) {
   ]);
 
   if (roomsErr) {
+    dbClient = await createClient();
+    const retry = await Promise.all([
+      dbClient
+        .from("rooms")
+        .select(
+          "id, name, room_number, category, room_category, base_rate_paise, allow_ac_switch, non_ac_rate_paise, base_capacity, max_capacity, extra_bed_allowed, extra_bed_rate, max_adults, max_children"
+        )
+        .eq("is_active", true)
+        .eq("is_archived", false)
+        .order("room_number", { ascending: true }),
+      dbClient
+        .from("booking_rooms")
+        .select("room_id")
+        .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"])
+        .lt("check_in_date", checkOut)
+        .gt("check_out_date", checkIn),
+      dbClient
+        .from("bookings")
+        .select("room_id")
+        .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"])
+        .eq("is_archived", false)
+        .lt("check_in_date", checkOut)
+        .gt("check_out_date", checkIn),
+      dbClient
+        .from("external_calendar_blocks")
+        .select("room_id")
+        .lt("start_date", checkOut)
+        .gt("end_date", checkIn),
+    ]);
+    rooms = retry[0].data;
+    roomsErr = retry[0].error;
+    bookedRooms = retry[1].data;
+    directBookings = retry[2].data;
+    otaBlocks = retry[3].data;
+  }
+
+  if (roomsErr) {
     return NextResponse.json(
-      { error: "Failed to query available rooms" },
+      { error: `Failed to query available rooms: ${roomsErr.message}` },
       { status: 500 }
     );
   }
