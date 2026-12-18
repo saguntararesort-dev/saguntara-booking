@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRole } from "@/lib/auth/rbac";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import {
   calculatePosFolioBalance,
   calculateSplitPaymentGrossUp,
@@ -165,6 +165,25 @@ async function syncBookingDraftItems(
   return { booking, calc };
 }
 
+async function withUserFallback<T>(
+  run: (
+    client: ReturnType<typeof createServiceClient>
+  ) => Promise<{ data: T; error: { message: string } | null }>
+): Promise<{
+  client: ReturnType<typeof createServiceClient>;
+  data: T;
+  error: { message: string } | null;
+}> {
+  const serviceClient = createServiceClient();
+  const res = await run(serviceClient);
+  if (!res.error) return { client: serviceClient, data: res.data, error: null };
+  const userClient = (await createClient()) as unknown as ReturnType<
+    typeof createServiceClient
+  >;
+  const retry = await run(userClient);
+  return { client: userClient, data: retry.data, error: retry.error };
+}
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ bookingId: string }> }
@@ -177,34 +196,73 @@ export async function GET(
     return NextResponse.json({ error: "Invalid booking ID" }, { status: 400 });
   }
 
-  const serviceClient = createServiceClient();
-  const [{ data: booking }, { data: orders }, { data: menu }, { data: allOrders }] =
+  let dbClient = createServiceClient();
+  let [{ data: booking, error: bookingErr }, { data: orders }, { data: menu }, { data: allOrders }] =
     await Promise.all([
-      serviceClient
+      dbClient
         .from("bookings")
         .select(
           "id, booking_code, guest_name, guest_phone, check_in_date, check_out_date, status, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, final_balance_paise, bill_status, rooms(id, room_number, name, base_rate_paise)"
         )
         .eq("id", bookingId)
         .maybeSingle(),
-      serviceClient
+      dbClient
         .from("food_orders")
         .select("id, menu_item_id, item_name_snapshot, quantity, unit_price_paise")
         .eq("booking_id", bookingId)
         .order("created_at", { ascending: true }),
-      serviceClient
+      dbClient
         .from("food_menu")
         .select(
           "id, name_en, name_hi, name_mr, category, item_type, unit, price_paise, current_stock, low_stock_limit, image_url, is_available, show_on_booking_site"
         )
         .eq("is_available", true)
         .order("name_en", { ascending: true }),
-      serviceClient
+      dbClient
         .from("food_orders")
         .select("menu_item_id, quantity")
         .not("menu_item_id", "is", null),
     ]);
 
+  if (bookingErr) {
+    dbClient = (await createClient()) as unknown as ReturnType<
+      typeof createServiceClient
+    >;
+    const retry = await Promise.all([
+      dbClient
+        .from("bookings")
+        .select(
+          "id, booking_code, guest_name, guest_phone, check_in_date, check_out_date, status, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, final_balance_paise, bill_status, rooms(id, room_number, name, base_rate_paise)"
+        )
+        .eq("id", bookingId)
+        .maybeSingle(),
+      dbClient
+        .from("food_orders")
+        .select("id, menu_item_id, item_name_snapshot, quantity, unit_price_paise")
+        .eq("booking_id", bookingId)
+        .order("created_at", { ascending: true }),
+      dbClient
+        .from("food_menu")
+        .select(
+          "id, name_en, name_hi, name_mr, category, item_type, unit, price_paise, current_stock, low_stock_limit, image_url, is_available, show_on_booking_site"
+        )
+        .eq("is_available", true)
+        .order("name_en", { ascending: true }),
+      dbClient
+        .from("food_orders")
+        .select("menu_item_id, quantity")
+        .not("menu_item_id", "is", null),
+    ]);
+    booking = retry[0].data;
+    bookingErr = retry[0].error;
+    orders = retry[1].data;
+    menu = retry[2].data;
+    allOrders = retry[3].data;
+  }
+
+  if (bookingErr) {
+    return NextResponse.json({ error: bookingErr.message }, { status: 500 });
+  }
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
@@ -252,13 +310,24 @@ export async function PUT(
     );
   }
 
-  const serviceClient = createServiceClient();
-  const { data: currentBooking } = await serviceClient
-    .from("bookings")
-    .select("id, bill_status")
-    .eq("id", bookingId)
-    .maybeSingle();
+  const {
+    client: serviceClient,
+    data: currentBooking,
+    error: currentBookingErr,
+  } = await withUserFallback(async (c) =>
+    c
+      .from("bookings")
+      .select("id, bill_status")
+      .eq("id", bookingId)
+      .maybeSingle()
+  );
 
+  if (currentBookingErr) {
+    return NextResponse.json(
+      { error: currentBookingErr.message },
+      { status: 500 }
+    );
+  }
   if (!currentBooking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
@@ -327,22 +396,35 @@ export async function POST(
     );
   }
 
-  const serviceClient = createServiceClient();
   const { action, items, extraChargesPaise, discountPaise, idempotencyKey } =
     parsed.data;
 
-  if (action === "FINALIZE_CASH") {
-    const { data: existingBooking } = await serviceClient
+  const {
+    client: serviceClient,
+    data: existingBookingCheck,
+    error: existingBookingCheckErr,
+  } = await withUserFallback(async (c) =>
+    c
       .from("bookings")
       .select(
         "id, booking_code, guest_name, check_in_date, check_out_date, room_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, bill_status, rooms(room_number, name)"
       )
       .eq("id", bookingId)
-      .maybeSingle();
+      .maybeSingle()
+  );
 
-    if (!existingBooking) {
-      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
-    }
+  if (existingBookingCheckErr) {
+    return NextResponse.json(
+      { error: existingBookingCheckErr.message },
+      { status: 500 }
+    );
+  }
+  if (!existingBookingCheck) {
+    return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  if (action === "FINALIZE_CASH") {
+    const existingBooking = existingBookingCheck;
 
     if (existingBooking.bill_status === "FINALIZED") {
       const room = Array.isArray(existingBooking.rooms)
@@ -569,15 +651,26 @@ export async function PATCH(
     );
   }
 
-  const serviceClient = createServiceClient();
-  const { data: booking } = await serviceClient
-    .from("bookings")
-    .select(
-      "id, homestay_id, room_id, booking_code, check_in_date, check_out_date, adults, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, bill_status"
-    )
-    .eq("id", bookingId)
-    .maybeSingle();
+  const {
+    client: serviceClient,
+    data: booking,
+    error: patchBookingErr,
+  } = await withUserFallback(async (c) =>
+    c
+      .from("bookings")
+      .select(
+        "id, homestay_id, room_id, booking_code, check_in_date, check_out_date, adults, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, bill_status"
+      )
+      .eq("id", bookingId)
+      .maybeSingle()
+  );
 
+  if (patchBookingErr) {
+    return NextResponse.json(
+      { error: patchBookingErr.message },
+      { status: 500 }
+    );
+  }
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
@@ -828,23 +921,30 @@ export async function DELETE(
     );
   }
 
-  const serviceClient = createServiceClient();
-  const [{ data: booking }, { data: homestay }] = await Promise.all([
-    serviceClient
+  const {
+    client: serviceClient,
+    data: booking,
+    error: delBookingErr,
+  } = await withUserFallback(async (c) =>
+    c
       .from("bookings")
       .select("id, homestay_id, booking_code, bill_status")
       .eq("id", bookingId)
-      .maybeSingle(),
-    serviceClient
-      .from("homestays")
-      .select("id, delete_pin_hash")
-      .limit(1)
-      .maybeSingle(),
-  ]);
+      .maybeSingle()
+  );
 
+  if (delBookingErr) {
+    return NextResponse.json({ error: delBookingErr.message }, { status: 500 });
+  }
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
+
+  const { data: homestay } = await serviceClient
+    .from("homestays")
+    .select("id, delete_pin_hash")
+    .limit(1)
+    .maybeSingle();
 
   const pinValid = verifyDeletePin(parsed.data.pin, homestay?.delete_pin_hash);
   if (!pinValid) {
