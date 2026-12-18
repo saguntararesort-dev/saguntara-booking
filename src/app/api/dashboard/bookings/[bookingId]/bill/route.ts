@@ -78,48 +78,20 @@ async function syncBookingDraftItems(
 
   if (!booking) return null;
 
-  await serviceClient.from("food_orders").delete().eq("booking_id", bookingId);
+  const menuIds = items
+    .map((i) => i.menuItemId)
+    .filter((id): id is string => Boolean(id));
+  const categoryMap = new Map<string, "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA">();
 
-  if (items.length > 0) {
-    const menuIds = items
-      .map((i) => i.menuItemId)
-      .filter((id): id is string => Boolean(id));
-    const categoryMap = new Map<string, "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA">();
-    if (menuIds.length > 0) {
-      const { data: menuCats } = await serviceClient
-        .from("food_menu")
-        .select("id, category")
-        .in("id", menuIds);
-      for (const m of menuCats ?? []) {
-        categoryMap.set(m.id, m.category);
-      }
-    }
+  const [, menuCatsResult] = await Promise.all([
+    serviceClient.from("food_orders").delete().eq("booking_id", bookingId),
+    menuIds.length > 0
+      ? serviceClient.from("food_menu").select("id, category").in("id", menuIds)
+      : Promise.resolve({ data: [] as { id: string; category: "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA" }[] }),
+  ]);
 
-    const nowIso = new Date().toISOString();
-    await serviceClient.from("food_orders").insert(
-      items.map((item) => {
-        const lineTotalPaise =
-          item.isCookingService && item.weightKg && item.weightKg > 0
-            ? Math.round(item.weightKg * item.unitPricePaise)
-            : item.quantity * item.unitPricePaise;
-        return {
-          booking_id: bookingId,
-          menu_item_id: item.menuItemId ?? null,
-          item_name_snapshot: item.itemName,
-          category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
-          quantity: item.quantity,
-          unit_price_paise: item.unitPricePaise,
-          total_price_paise: lineTotalPaise,
-          weight_kg: item.weightKg ?? null,
-          is_cooking_service: Boolean(item.isCookingService),
-          meal_slot: "LUNCH",
-          scheduled_for: nowIso,
-          order_date: item.orderDate ?? booking.check_in_date,
-          is_custom_request: !item.menuItemId,
-          status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
-        };
-      })
-    );
+  for (const m of menuCatsResult.data ?? []) {
+    categoryMap.set(m.id, m.category);
   }
 
   const calc = calculatePosFolioBalance({
@@ -130,18 +102,47 @@ async function syncBookingDraftItems(
     advancePaidPaise: booking.advance_paid_paise,
   });
 
-  const nowStamp = new Date().toISOString();
-  await serviceClient
-    .from("bookings")
-    .update({
-      food_total_paise: calc.foodTotalPaise,
-      extra_charges_paise: calc.extraChargesPaise,
-      discount_paise: calc.discountPaise,
-      final_balance_paise: calc.baseBalanceDuePaise,
-      bill_status: billStatus,
-      bill_updated_at: nowStamp,
-    })
-    .eq("id", bookingId);
+  const nowIso = new Date().toISOString();
+  const nowStamp = nowIso;
+  await Promise.all([
+    items.length > 0
+      ? serviceClient.from("food_orders").insert(
+          items.map((item) => {
+            const lineTotalPaise =
+              item.isCookingService && item.weightKg && item.weightKg > 0
+                ? Math.round(item.weightKg * item.unitPricePaise)
+                : item.quantity * item.unitPricePaise;
+            return {
+              booking_id: bookingId,
+              menu_item_id: item.menuItemId ?? null,
+              item_name_snapshot: item.itemName,
+              category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
+              quantity: item.quantity,
+              unit_price_paise: item.unitPricePaise,
+              total_price_paise: lineTotalPaise,
+              weight_kg: item.weightKg ?? null,
+              is_cooking_service: Boolean(item.isCookingService),
+              meal_slot: "LUNCH",
+              scheduled_for: nowIso,
+              order_date: item.orderDate ?? booking.check_in_date,
+              is_custom_request: !item.menuItemId,
+              status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
+            };
+          })
+        )
+      : Promise.resolve({ error: null }),
+    serviceClient
+      .from("bookings")
+      .update({
+        food_total_paise: calc.foodTotalPaise,
+        extra_charges_paise: calc.extraChargesPaise,
+        discount_paise: calc.discountPaise,
+        final_balance_paise: calc.baseBalanceDuePaise,
+        bill_status: billStatus,
+        bill_updated_at: nowIso,
+      })
+      .eq("id", bookingId),
+  ]);
 
   const invoiceNumber = booking.booking_code.startsWith("SGT-")
     ? booking.booking_code.replace("SGT-", "INV-")
