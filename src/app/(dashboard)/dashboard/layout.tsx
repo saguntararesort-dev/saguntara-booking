@@ -56,7 +56,7 @@ export default async function DashboardLayout({
         )
         .eq("is_archived", false)
         .order("created_at", { ascending: false })
-        .limit(30),
+        .limit(15),
     ]);
 
   const bookedBlocks = (bookingRooms ?? []).map((br) => ({

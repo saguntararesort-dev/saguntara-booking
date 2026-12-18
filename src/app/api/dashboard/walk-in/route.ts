@@ -27,22 +27,40 @@ export async function POST(request: Request) {
   );
   const serviceClient = createServiceClient();
 
-  let { data: rooms, error: roomsError } = await serviceClient
-    .from("rooms")
-    .select("*")
-    .in("id", targetRoomIds)
-    .eq("is_active", true);
+  let [{ data: rooms, error: roomsError }, { data: seasonalRates }] =
+    await Promise.all([
+      serviceClient
+        .from("rooms")
+        .select("*")
+        .in("id", targetRoomIds)
+        .eq("is_active", true),
+      serviceClient
+        .from("seasonal_pricing")
+        .select("room_id, start_date, end_date, nightly_rate_paise")
+        .in("room_id", targetRoomIds)
+        .lte("start_date", input.checkOutDate)
+        .gte("end_date", input.checkInDate),
+    ]);
 
   let dbClient = serviceClient;
   if (roomsError) {
     const userClient = await createClient();
-    const retry = await userClient
-      .from("rooms")
-      .select("*")
-      .in("id", targetRoomIds)
-      .eq("is_active", true);
-    if (!retry.error) {
-      rooms = retry.data;
+    const [retryRooms, retrySeasons] = await Promise.all([
+      userClient
+        .from("rooms")
+        .select("*")
+        .in("id", targetRoomIds)
+        .eq("is_active", true),
+      userClient
+        .from("seasonal_pricing")
+        .select("room_id, start_date, end_date, nightly_rate_paise")
+        .in("room_id", targetRoomIds)
+        .lte("start_date", input.checkOutDate)
+        .gte("end_date", input.checkInDate),
+    ]);
+    if (!retryRooms.error) {
+      rooms = retryRooms.data;
+      seasonalRates = retrySeasons.data;
       roomsError = null;
       dbClient = userClient;
     } else {
@@ -68,13 +86,6 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-
-  const { data: seasonalRates } = await dbClient
-    .from("seasonal_pricing")
-    .select("room_id, start_date, end_date, nightly_rate_paise")
-    .in("room_id", targetRoomIds)
-    .lte("start_date", input.checkOutDate)
-    .gte("end_date", input.checkInDate);
 
   let combinedRoomTotalPaise = 0;
   let nights = 1;
@@ -198,18 +209,34 @@ export async function POST(request: Request) {
     );
   }
 
-  // Insert multi-room rows into booking_rooms (enforces btree_gist overlap lock per room)
-  const { error: brError } = await dbClient.from("booking_rooms").insert(
-    roomBookingsPayload.map((rb) => ({
-      booking_id: booking.id,
-      room_id: rb.room_id,
-      check_in_date: input.checkInDate,
-      check_out_date: input.checkOutDate,
-      nightly_rate_paise: rb.nightly_rate_paise,
-      selected_mode: rb.selected_mode,
-      status: bookingStatus,
-    }))
-  );
+  // Insert multi-room rows + optional advance payment in parallel
+  const [{ error: brError }] = await Promise.all([
+    dbClient.from("booking_rooms").insert(
+      roomBookingsPayload.map((rb) => ({
+        booking_id: booking.id,
+        room_id: rb.room_id,
+        check_in_date: input.checkInDate,
+        check_out_date: input.checkOutDate,
+        nightly_rate_paise: rb.nightly_rate_paise,
+        selected_mode: rb.selected_mode,
+        status: bookingStatus,
+      }))
+    ),
+    advancePaidPaise > 0
+      ? dbClient.from("payments").insert({
+          booking_id: booking.id,
+          payment_type: "ADVANCE",
+          mode: input.manualPaymentMode ?? "UPI_QR",
+          status: "CAPTURED",
+          base_amount_paise: advancePaidPaise,
+          convenience_fee_paise: 0,
+          gross_amount_paise: advancePaidPaise,
+          verified_at: new Date().toISOString(),
+          recorded_by: auth.userId,
+          notes: "Collected at walk-in/phone booking desk",
+        })
+      : Promise.resolve({ error: null }),
+  ]);
 
   if (brError) {
     await dbClient.from("bookings").delete().eq("id", booking.id);
@@ -222,21 +249,6 @@ export async function POST(request: Request) {
       },
       { status: brError.code === "23P01" ? 409 : 500 }
     );
-  }
-
-  if (advancePaidPaise > 0) {
-    await dbClient.from("payments").insert({
-      booking_id: booking.id,
-      payment_type: "ADVANCE",
-      mode: input.manualPaymentMode ?? "UPI_QR",
-      status: "CAPTURED",
-      base_amount_paise: advancePaidPaise,
-      convenience_fee_paise: 0,
-      gross_amount_paise: advancePaidPaise,
-      verified_at: new Date().toISOString(),
-      recorded_by: auth.userId,
-      notes: "Collected at walk-in/phone booking desk",
-    });
   }
 
   return NextResponse.json({ booking }, { status: 201 });

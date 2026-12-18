@@ -227,8 +227,33 @@ export default function WalkInBookingForm({
       setStatus("Check-out date must be after check-in date.");
       return;
     }
+
+    // Instant client-side pre-filter from cached rooms & bookedBlocks so Step 2 opens with 0ms wait
+    const preFiltered = rooms.filter(
+      (r) =>
+        !bookedBlocks.some(
+          (b) =>
+            b.roomId === r.id &&
+            b.status !== "CANCELLED" &&
+            b.status !== "CHECKED_OUT" &&
+            b.checkInDate < checkOutDate &&
+            b.checkOutDate > checkInDate
+        )
+    );
+    setAvailableRooms(preFiltered);
+    setSelectedRoomIds((prev) => {
+      const validIds = prev.filter((id) =>
+        preFiltered.some((r) => r.id === id)
+      );
+      return validIds.length > 0
+        ? validIds
+        : preFiltered[0]?.id
+          ? [preFiltered[0].id]
+          : [];
+    });
+
     setStep(2);
-    await fetchAvailableRoomsForDates();
+    void fetchAvailableRoomsForDates();
   }
 
   function toggleRoomSelection(id: string) {

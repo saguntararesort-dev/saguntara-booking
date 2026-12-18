@@ -474,7 +474,6 @@ export default function BookingPosClient({
         } else {
           setBillStatus("DRAFT");
           setStatusMsg("Draft bill saved to cloud!");
-          router.refresh();
         }
       }
     } finally {
@@ -487,7 +486,6 @@ export default function BookingPosClient({
     extraChargesPaise,
     items,
     persistDraftLocally,
-    router,
   ]);
 
   const handleFinalizeCashAndPrint = useCallback(async () => {
@@ -786,6 +784,7 @@ export default function BookingPosClient({
       <div className="relative flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link
           href="/dashboard"
+          prefetch
           className="text-xs font-semibold text-amber-800 hover:underline"
         >
           &larr; Back to Operations
