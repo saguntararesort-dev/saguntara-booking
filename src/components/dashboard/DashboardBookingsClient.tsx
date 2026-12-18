@@ -6,7 +6,17 @@ import { useRouter } from "next/navigation";
 import { formatDateDDMMYYYY } from "@/lib/date";
 import { formatInr } from "@/services/pricing";
 import { getOfflineDb, type OfflineBookingRecord } from "@/lib/offline/db";
+import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 import PinDeleteModal from "./PinDeleteModal";
+
+export interface BookingRoomOption {
+  id: string;
+  name: string;
+  room_number: string;
+  category: "AC" | "NON_AC";
+  base_rate_paise: number;
+  non_ac_rate_paise?: number | null;
+}
 
 export interface DashboardBookingRow {
   id: string;
@@ -18,6 +28,7 @@ export interface DashboardBookingRow {
   status: string;
   source: string;
   room_id?: string;
+  room_ids?: string[];
   room_name: string;
   room_number: string;
   room_total_paise: number;
@@ -32,8 +43,10 @@ export interface DashboardBookingRow {
 
 export default function DashboardBookingsClient({
   initialBookings,
+  rooms = [],
 }: {
   initialBookings: DashboardBookingRow[];
+  rooms?: BookingRoomOption[];
 }) {
   const router = useRouter();
   const [bookings, setBookings] =
@@ -51,6 +64,102 @@ export default function DashboardBookingsClient({
   const [advUtr, setAdvUtr] = useState("");
   const [advBusy, setAdvBusy] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+
+  // Edit Booking Modal state
+  const [editTarget, setEditTarget] = useState<DashboardBookingRow | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editCheckIn, setEditCheckIn] = useState("");
+  const [editCheckOut, setEditCheckOut] = useState("");
+  const [editRoomIds, setEditRoomIds] = useState<string[]>([]);
+  const [editAdvanceRupees, setEditAdvanceRupees] = useState("0");
+  const [editReason, setEditReason] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  function openEditModal(b: DashboardBookingRow) {
+    setEditTarget(b);
+    setEditName(b.guest_name);
+    setEditPhone(b.guest_phone);
+    setEditCheckIn(b.check_in_date);
+    setEditCheckOut(b.check_out_date);
+    setEditRoomIds(
+      b.room_ids && b.room_ids.length > 0
+        ? b.room_ids
+        : b.room_id
+          ? [b.room_id]
+          : []
+    );
+    setEditAdvanceRupees(String(Math.round(b.advance_paid_paise / 100)));
+    setEditReason("");
+    setEditError(null);
+  }
+
+  async function submitBookingEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    if (editRoomIds.length === 0) {
+      setEditError("Select at least one room.");
+      return;
+    }
+    if (editCheckOut <= editCheckIn) {
+      setEditError("Check-out date must be after check-in date.");
+      return;
+    }
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      const advancePaidPaise = Math.max(
+        0,
+        Math.round((Number(editAdvanceRupees) || 0) * 100)
+      );
+      const res = await fetch(`/api/dashboard/bookings/${editTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guestName: editName.trim(),
+          guestPhone: editPhone.trim(),
+          checkInDate: editCheckIn,
+          checkOutDate: editCheckOut,
+          roomIds: editRoomIds,
+          advancePaidPaise,
+          editReason: editReason.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditError(data.error ?? "Failed to update booking");
+        return;
+      }
+      setBookings((prev) =>
+        prev.map((item) =>
+          item.id === editTarget.id
+            ? {
+                ...item,
+                guest_name: data.booking.guest_name,
+                guest_phone: data.booking.guest_phone,
+                check_in_date: data.booking.check_in_date,
+                check_out_date: data.booking.check_out_date,
+                room_id: data.booking.room_id,
+                room_ids: editRoomIds,
+                room_name: data.roomName ?? item.room_name,
+                room_number: data.roomNumber ?? item.room_number,
+                room_total_paise: data.booking.room_total_paise,
+                advance_paid_paise: data.booking.advance_paid_paise,
+                final_balance_paise: data.booking.final_balance_paise,
+                status: data.booking.status,
+              }
+            : item
+        )
+      );
+      setEditTarget(null);
+      router.refresh();
+    } catch {
+      setEditError("Network error while updating booking.");
+    } finally {
+      setEditBusy(false);
+    }
+  }
 
   async function handleStatusAction(
     bookingId: string,
@@ -405,6 +514,13 @@ export default function DashboardBookingsClient({
                           )}
                         <button
                           type="button"
+                          onClick={() => openEditModal(b)}
+                          className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:bg-[#292524] dark:text-[#F59E0B]"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setPinTarget(b)}
                           className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
                         >
@@ -515,6 +631,180 @@ export default function DashboardBookingsClient({
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-bold text-white"
               >
                 {advBusy ? "Saving..." : "Confirm Booking"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Booking Details Modal */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setEditTarget(null)}
+        >
+          <form
+            onSubmit={submitBookingEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl border border-[#E7E5E4] bg-white p-6 shadow-2xl dark:border-[#292524] dark:bg-[#1C1917]"
+          >
+            <div className="flex items-center justify-between border-b border-stone-200 pb-2 dark:border-[#292524]">
+              <div>
+                <h3 className="text-base font-bold text-stone-900 dark:text-[#F5F5F4]">
+                  Edit Booking Details
+                </h3>
+                <p className="text-xs text-stone-500 dark:text-[#A8A29E]">
+                  {editTarget.booking_code} &middot; Server recalculates room total &amp; balance
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-stone-500 hover:bg-stone-100 dark:text-[#A8A29E] dark:hover:bg-[#292524]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                Guest Name
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+                />
+              </label>
+              <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                Mobile Number
+                <input
+                  type="tel"
+                  required
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                Check-in Date
+                <DateInputDDMMYYYY
+                  value={editCheckIn}
+                  onChange={setEditCheckIn}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+                />
+              </label>
+              <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                Check-out Date
+                <DateInputDDMMYYYY
+                  value={editCheckOut}
+                  onChange={setEditCheckOut}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+                />
+              </label>
+            </div>
+
+            {rooms.length > 0 && (
+              <div>
+                <span className="block text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+                  Assigned Room(s)
+                </span>
+                <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {rooms.map((r) => {
+                    const selected = editRoomIds.includes(r.id);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() =>
+                          setEditRoomIds((prev) =>
+                            prev.includes(r.id)
+                              ? prev.filter((id) => id !== r.id)
+                              : [...prev, r.id]
+                          )
+                        }
+                        className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                          selected
+                            ? "border-2 border-[#92400E] bg-amber-50 dark:border-[#F59E0B] dark:bg-[#292524]"
+                            : "border-stone-200 bg-white dark:border-[#292524] dark:bg-[#141210]"
+                        }`}
+                      >
+                        <div className="font-semibold text-stone-900 dark:text-[#F5F5F4]">
+                          #{r.room_number} {r.name}
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-[#A8A29E]">
+                          {r.category} &middot; {formatInr(r.base_rate_paise)}/nt
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <label className="block text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              <div className="flex items-center justify-between">
+                <span>Advance Paid Amount (INR)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditAdvanceRupees(
+                      String(Math.round((editTarget.room_total_paise * 0.5) / 100))
+                    )
+                  }
+                  className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-200 dark:bg-[#292524] dark:text-[#F59E0B]"
+                >
+                  Use 50% ({formatInr(Math.round(editTarget.room_total_paise * 0.5))})
+                </button>
+              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                value={editAdvanceRupees}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) =>
+                  setEditAdvanceRupees(e.target.value.replace(/[^0-9]/g, ""))
+                }
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+              />
+            </label>
+
+            <label className="block text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
+              Edit Reason (optional, logged to audit trail)
+              <input
+                type="text"
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder="e.g. Guest changed room or corrected advance"
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
+              />
+            </label>
+
+            {editError && (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                {editError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold dark:border-[#292524] dark:text-[#A8A29E]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={editBusy}
+                className="rounded-lg bg-[#92400E] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#78350F] disabled:opacity-50 dark:bg-[#F59E0B] dark:text-[#291300]"
+              >
+                {editBusy ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </form>
