@@ -4,6 +4,7 @@ export interface PosFolioItemInput {
   menuItemId?: string | null;
   itemName: string;
   quantity: number;
+  unit?: string;
   unitPricePaise: number;
   weightKg?: number | null;
   isCookingService?: boolean;
@@ -120,6 +121,7 @@ export function calculateSplitPaymentGrossUp(params: {
 export interface CleanInvoiceItem {
   name: string;
   quantity: number;
+  unit?: string;
   unitPricePaise: number;
   lineTotalPaise: number;
   orderDate?: string;
@@ -230,6 +232,7 @@ export function serializeCleanInvoice(params: {
           ? `${item.itemName} (${item.weightKg} kg)`
           : item.itemName,
       quantity: item.quantity,
+      unit: item.isCookingService ? "KG" : item.unit,
       unitPricePaise: item.unitPricePaise,
       lineTotalPaise,
       orderDate: item.orderDate ?? params.checkInDate,
@@ -237,9 +240,10 @@ export function serializeCleanInvoice(params: {
   });
 
   const cleanItems: CleanInvoiceItem[] = cleanItemsWithDate.map(
-    ({ name, quantity, unitPricePaise, lineTotalPaise }) => ({
+    ({ name, quantity, unit, unitPricePaise, lineTotalPaise }) => ({
       name,
       quantity,
+      unit,
       unitPricePaise,
       lineTotalPaise,
     })

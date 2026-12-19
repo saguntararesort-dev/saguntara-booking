@@ -13,6 +13,46 @@ const TEMPLATE_LABELS: Record<InvoiceTemplateId, string> = {
   WARM_KONKAN: "C · Warm Konkan",
 };
 
+function toTitleCase(value: string): string {
+  return value
+    .trim()
+    .replace(/\b([a-zA-Z])([a-zA-Z']*)/g, (_, first: string, rest: string) => {
+      return first.toUpperCase() + rest.toLowerCase();
+    });
+}
+
+function formatQtyUnit(qty: number, unit?: string): string {
+  const normalized = (unit ?? "").toUpperCase();
+  const singularPlural: Record<string, [string, string]> = {
+    PLATE: ["Plate", "Plates"],
+    CUP: ["Cup", "Cups"],
+    GLASS: ["Glass", "Glasses"],
+    PIECE: ["Pc", "Pcs"],
+    BOTTLE: ["Bottle", "Bottles"],
+    THALI: ["Thali", "Thalis"],
+    PACK: ["Pack", "Packs"],
+    CAN: ["Can", "Cans"],
+    KG: ["Kg", "Kg"],
+    LITER: ["Ltr", "Ltr"],
+    NIGHT: ["Night", "Nights"],
+  };
+  const pair = singularPlural[normalized] ?? ["Pc", "Pcs"];
+  return `${qty} ${qty === 1 ? pair[0] : pair[1]}`;
+}
+
+function formatRoomLabel(rl: {
+  roomNumber?: string;
+  roomName?: string;
+  selectedMode?: "AC" | "NON_AC";
+}, fallbackLabel: string): string {
+  const base = rl.roomNumber
+    ? `Room ${rl.roomNumber}${rl.roomName ? ` — ${toTitleCase(rl.roomName)}` : ""}`
+    : toTitleCase(fallbackLabel);
+  if (!rl.selectedMode) return base;
+  const modeText = rl.selectedMode === "NON_AC" ? "Non-AC Mode" : "AC";
+  return `${base} (${modeText})`;
+}
+
 export default function InvoiceTemplates({
   invoice,
   templateId,
@@ -90,29 +130,32 @@ export default function InvoiceTemplates({
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-        >
-          Close
-        </button>
-        <button
-          type="button"
-          onClick={onSendWhatsApp}
-          className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-        >
-          WhatsApp
-        </button>
-        <button
-          type="button"
-          onClick={onPrint}
-          className="rounded-lg bg-slate-900 px-3.5 py-1 text-xs font-bold text-white hover:bg-slate-800"
-        >
-          Print / Save PDF
-        </button>
-      </div>
+    </div>
+  );
+
+  const stickyFooterBar = (
+    <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur print:hidden">
+      <button
+        type="button"
+        onClick={onClose}
+        className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+      >
+        Close
+      </button>
+      <button
+        type="button"
+        onClick={onSendWhatsApp}
+        className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+      >
+        Share on WhatsApp
+      </button>
+      <button
+        type="button"
+        onClick={onPrint}
+        className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+      >
+        Print / Save PDF
+      </button>
     </div>
   );
 
@@ -121,9 +164,10 @@ export default function InvoiceTemplates({
 
   return (
     <div
-      className={`max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:p-0 print:shadow-none ${widthCls}`}
+      className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:shadow-none ${widthCls}`}
       onClick={(e) => e.stopPropagation()}
     >
+      <div className="flex-1 overflow-y-auto p-4 pb-0 print:overflow-visible print:p-0">
       {controlsBar}
 
       {/* TEMPLATE A: COASTAL CLASSIC */}
@@ -204,16 +248,27 @@ export default function InvoiceTemplates({
                     </span>
                   </div>
                   <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="px-3 py-1.5 text-left">Item</th>
+                        <th className="px-3 py-1.5 text-right">Qty</th>
+                        <th className="px-3 py-1.5 text-right">Rate</th>
+                        <th className="w-28 px-3 py-1.5 text-right">Amount</th>
+                      </tr>
+                    </thead>
                     <tbody className="divide-y divide-slate-200">
                       {grp.items.map((it, idx) => (
                         <tr key={`${grp.dateIso}-${idx}`}>
-                          <td className="px-3 py-2">
-                            {it.name} &times; {it.quantity}
+                          <td className="px-3 py-2 font-medium text-slate-800">
+                            {toTitleCase(it.name)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-500">
-                            {formatInr(it.unitPricePaise)} &times; {it.quantity}
+                          <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-600">
+                            {formatQtyUnit(it.quantity, it.unit)}
                           </td>
-                          <td className="w-28 px-3 py-2 text-right font-mono font-medium">
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500">
+                            {formatInr(it.unitPricePaise)}
+                          </td>
+                          <td className="w-28 px-3 py-2 text-right font-mono font-medium tabular-nums text-slate-900">
                             {formatInr(it.lineTotalPaise)}
                           </td>
                         </tr>
@@ -239,20 +294,27 @@ export default function InvoiceTemplates({
                 2. Room Accommodation Charges
               </h2>
               <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-3 py-1.5 text-left">Item</th>
+                    <th className="px-3 py-1.5 text-right">Qty</th>
+                    <th className="px-3 py-1.5 text-right">Rate</th>
+                    <th className="w-28 px-3 py-1.5 text-right">Amount</th>
+                  </tr>
+                </thead>
                 <tbody className="divide-y divide-slate-200">
                   {roomLines.map((rl, idx) => (
                     <tr key={idx}>
-                      <td className="px-3 py-2 font-medium">
-                        {rl.roomNumber
-                          ? `Room ${rl.roomNumber}${rl.roomName ? ` (${rl.roomName})` : ""}`
-                          : invoice.roomLabel}
-                        {rl.selectedMode ? ` · ${rl.selectedMode}` : ""}
+                      <td className="px-3 py-2 font-medium text-slate-800">
+                        {formatRoomLabel(rl, invoice.roomLabel)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-slate-500">
-                        {formatInr(rl.nightlyRatePaise)} &times; {rl.nights}{" "}
-                        Night{rl.nights > 1 ? "s" : ""}
+                      <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-600">
+                        {formatQtyUnit(rl.nights, "NIGHT")}
                       </td>
-                      <td className="w-28 px-3 py-2 text-right font-mono font-semibold">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500">
+                        {formatInr(rl.nightlyRatePaise)}
+                      </td>
+                      <td className="w-28 px-3 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
                         {formatInr(rl.totalPaise)}
                       </td>
                     </tr>
@@ -299,8 +361,8 @@ export default function InvoiceTemplates({
               </div>
               <div className="flex justify-between text-emerald-700">
                 <span>Advance Paid</span>
-                <span className="font-mono">
-                  - {formatInr(invoice.advancePaidPaise)}
+                <span className="font-mono tabular-nums">
+                  -{formatInr(invoice.advancePaidPaise)}
                 </span>
               </div>
               <div className="flex justify-between rounded bg-sky-900 px-3 py-2 text-lg font-bold text-white">
@@ -379,24 +441,32 @@ export default function InvoiceTemplates({
                     {formatInr(grp.dailySubtotalPaise)}
                   </span>
                 </div>
-                <div className="space-y-1.5 text-sm">
-                  {grp.items.map((it, idx) => (
-                    <div
-                      key={`${grp.dateIso}-${idx}`}
-                      className="flex justify-between"
-                    >
-                      <span>
-                        {it.name}{" "}
-                        <span className="text-slate-400">
-                          &times; {it.quantity}
-                        </span>
-                      </span>
-                      <span className="font-mono">
-                        {formatInr(it.lineTotalPaise)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="px-2 py-1.5 text-left">Item</th>
+                      <th className="px-2 py-1.5 text-right">Qty</th>
+                      <th className="px-2 py-1.5 text-right">Rate</th>
+                      <th className="w-24 px-2 py-1.5 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {grp.items.map((it, idx) => (
+                      <tr key={`${grp.dateIso}-${idx}`}>
+                        <td className="px-2 py-1.5">{toTitleCase(it.name)}</td>
+                        <td className="px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-500">
+                          {formatQtyUnit(it.quantity, it.unit)}
+                        </td>
+                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-500">
+                          {formatInr(it.unitPricePaise)}
+                        </td>
+                        <td className="w-24 px-2 py-1.5 text-right font-mono tabular-nums">
+                          {formatInr(it.lineTotalPaise)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             ))}
 
@@ -417,24 +487,34 @@ export default function InvoiceTemplates({
                   {formatInr(invoice.roomTotalPaise)}
                 </span>
               </div>
-              <div className="space-y-1.5 text-sm">
-                {roomLines.map((rl, idx) => (
-                  <div key={idx} className="flex justify-between">
-                    <span>
-                      {rl.roomNumber
-                        ? `Room ${rl.roomNumber}${rl.roomName ? ` (${rl.roomName})` : ""}`
-                        : invoice.roomLabel}{" "}
-                      <span className="text-slate-400">
-                        &mdash; {rl.nights} Night{rl.nights > 1 ? "s" : ""} @{" "}
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-2 py-1.5 text-left">Item</th>
+                    <th className="px-2 py-1.5 text-right">Qty</th>
+                    <th className="px-2 py-1.5 text-right">Rate</th>
+                    <th className="w-24 px-2 py-1.5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {roomLines.map((rl, idx) => (
+                    <tr key={idx}>
+                      <td className="px-2 py-1.5">
+                        {formatRoomLabel(rl, invoice.roomLabel)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-500">
+                        {formatQtyUnit(rl.nights, "NIGHT")}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-500">
                         {formatInr(rl.nightlyRatePaise)}
-                      </span>
-                    </span>
-                    <span className="font-mono font-medium">
-                      {formatInr(rl.totalPaise)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                      </td>
+                      <td className="w-24 px-2 py-1.5 text-right font-mono font-medium tabular-nums">
+                        {formatInr(rl.totalPaise)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -455,8 +535,8 @@ export default function InvoiceTemplates({
               )}
               <div className="flex justify-between text-slate-500">
                 <span>Advance Paid</span>
-                <span className="font-mono">
-                  - {formatInr(invoice.advancePaidPaise)}
+                <span className="font-mono tabular-nums">
+                  -{formatInr(invoice.advancePaidPaise)}
                 </span>
               </div>
               <div className="flex justify-between border-t border-slate-200 pt-2 text-xl font-extrabold text-slate-900">
@@ -529,21 +609,32 @@ export default function InvoiceTemplates({
                     {formatInr(grp.dailySubtotalPaise)}
                   </span>
                 </div>
-                <div className="space-y-1.5 px-4 py-2.5 text-sm">
-                  {grp.items.map((it, idx) => (
-                    <div
-                      key={`${grp.dateIso}-${idx}`}
-                      className="flex justify-between"
-                    >
-                      <span>
-                        {it.name} (&times;{it.quantity})
-                      </span>
-                      <span className="font-mono font-medium">
-                        {formatInr(it.lineTotalPaise)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-amber-100 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="px-4 py-1.5 text-left">Item</th>
+                      <th className="px-3 py-1.5 text-right">Qty</th>
+                      <th className="px-3 py-1.5 text-right">Rate</th>
+                      <th className="w-24 px-4 py-1.5 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-amber-50">
+                    {grp.items.map((it, idx) => (
+                      <tr key={`${grp.dateIso}-${idx}`}>
+                        <td className="px-4 py-2">{toTitleCase(it.name)}</td>
+                        <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-stone-600">
+                          {formatQtyUnit(it.quantity, it.unit)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-stone-500">
+                          {formatInr(it.unitPricePaise)}
+                        </td>
+                        <td className="w-24 px-4 py-2 text-right font-mono font-medium tabular-nums">
+                          {formatInr(it.lineTotalPaise)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             ))}
 
@@ -564,21 +655,34 @@ export default function InvoiceTemplates({
                   {formatInr(invoice.roomTotalPaise)}
                 </span>
               </div>
-              <div className="space-y-1.5 px-4 py-3 text-sm">
-                {roomLines.map((rl, idx) => (
-                  <div key={idx} className="flex justify-between">
-                    <span>
-                      {rl.roomNumber
-                        ? `Room ${rl.roomNumber}${rl.roomName ? ` (${rl.roomName})` : ""}`
-                        : invoice.roomLabel}{" "}
-                      &times; {rl.nights} Night{rl.nights > 1 ? "s" : ""}
-                    </span>
-                    <span className="font-mono font-semibold">
-                      {formatInr(rl.totalPaise)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-amber-100 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-1.5 text-left">Item</th>
+                    <th className="px-3 py-1.5 text-right">Qty</th>
+                    <th className="px-3 py-1.5 text-right">Rate</th>
+                    <th className="w-24 px-4 py-1.5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-amber-50">
+                  {roomLines.map((rl, idx) => (
+                    <tr key={idx}>
+                      <td className="px-4 py-2 font-medium">
+                        {formatRoomLabel(rl, invoice.roomLabel)}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-stone-600">
+                        {formatQtyUnit(rl.nights, "NIGHT")}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-stone-500">
+                        {formatInr(rl.nightlyRatePaise)}
+                      </td>
+                      <td className="w-24 px-4 py-2 text-right font-mono font-semibold tabular-nums">
+                        {formatInr(rl.totalPaise)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -603,8 +707,8 @@ export default function InvoiceTemplates({
               )}
               <div className="flex justify-between text-emerald-700">
                 <span>Advance Received</span>
-                <span className="font-mono">
-                  - {formatInr(invoice.advancePaidPaise)}
+                <span className="font-mono tabular-nums">
+                  -{formatInr(invoice.advancePaidPaise)}
                 </span>
               </div>
               <div className="mt-1 flex justify-between rounded-lg bg-amber-200/80 px-3 py-2 text-base font-bold text-amber-950">
@@ -617,6 +721,8 @@ export default function InvoiceTemplates({
           </div>
         </div>
       )}
+      </div>
+      {stickyFooterBar}
     </div>
   );
 }
