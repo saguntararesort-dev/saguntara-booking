@@ -542,7 +542,12 @@ export default function BookingPosClient({
       discountPaise,
       advancePaidPaise: booking.advance_paid_paise,
       roomLines,
-      items,
+      items: items.map((it) => ({
+        ...it,
+        unit: it.isCookingService
+          ? "KG"
+          : menu.find((m) => m.id === it.menuItemId)?.unit,
+      })),
     });
 
     await persistDraftLocally("FINALIZED");
@@ -1518,7 +1523,12 @@ export default function BookingPosClient({
                     discountPaise,
                     advancePaidPaise: booking.advance_paid_paise,
                     roomLines,
-                    items,
+                    items: items.map((it) => ({
+                      ...it,
+                      unit: it.isCookingService
+                        ? "KG"
+                        : menu.find((m) => m.id === it.menuItemId)?.unit,
+                    })),
                   })
                 )
               }
