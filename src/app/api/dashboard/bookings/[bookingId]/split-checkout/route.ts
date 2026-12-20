@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRole } from "@/lib/auth/rbac";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/services/audit";
 import {
   calculateSplitCheckoutTotals,
@@ -46,9 +46,9 @@ export async function POST(
   }
 
   const input = parsed.data;
-  const serviceClient = createServiceClient();
+  let serviceClient = createServiceClient();
 
-  const [{ data: booking }, { data: allBookingRooms }, { data: allOrders }] =
+  let [{ data: booking, error: bookingErr }, { data: allBookingRooms }, { data: allOrders }] =
     await Promise.all([
       serviceClient
         .from("bookings")
@@ -65,6 +65,34 @@ export async function POST(
         .eq("booking_id", bookingId),
     ]);
 
+  if (bookingErr) {
+    serviceClient = (await createClient()) as unknown as ReturnType<
+      typeof createServiceClient
+    >;
+    const retry = await Promise.all([
+      serviceClient
+        .from("bookings")
+        .select("*")
+        .eq("id", bookingId)
+        .maybeSingle(),
+      serviceClient
+        .from("booking_rooms")
+        .select("*, rooms(room_number, name)")
+        .eq("booking_id", bookingId),
+      serviceClient
+        .from("food_orders")
+        .select("*")
+        .eq("booking_id", bookingId),
+    ]);
+    booking = retry[0].data;
+    bookingErr = retry[0].error;
+    allBookingRooms = retry[1].data;
+    allOrders = retry[2].data;
+  }
+
+  if (bookingErr) {
+    return NextResponse.json({ error: bookingErr.message }, { status: 500 });
+  }
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }

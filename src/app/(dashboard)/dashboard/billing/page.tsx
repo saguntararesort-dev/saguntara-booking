@@ -12,7 +12,7 @@ export default async function BillingPage() {
       .select(
         "id, booking_code, guest_name, check_in_date, check_out_date, status, room_total_paise, food_total_paise, discount_paise, advance_paid_paise, rooms(room_number, name), food_orders(id, item_name_snapshot, quantity, total_price_paise, meal_slot)"
       )
-      .in("status", ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"])
+      .in("status", ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT"])
       .order("check_in_date", { ascending: false })
       .limit(30),
     supabase

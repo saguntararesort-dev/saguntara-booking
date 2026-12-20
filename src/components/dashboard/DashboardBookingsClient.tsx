@@ -163,7 +163,7 @@ export default function DashboardBookingsClient({
 
   async function handleStatusAction(
     bookingId: string,
-    action: "CONVERT_DIRECT_CHECKIN" | "CHECK_OUT"
+    action: "CONFIRM_WITHOUT_ADVANCE" | "CONVERT_DIRECT_CHECKIN" | "CHECK_OUT"
   ) {
     setStatusBusyId(bookingId);
     try {
@@ -465,18 +465,30 @@ export default function DashboardBookingsClient({
                           WhatsApp
                         </a>
                         {b.status === "PENDING_PAYMENT" && (
-                          <button
-                            type="button"
-                            disabled={statusBusyId === b.id}
-                            onClick={() =>
-                              handleStatusAction(b.id, "CONVERT_DIRECT_CHECKIN")
-                            }
-                            className="rounded-lg bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
-                          >
-                            {statusBusyId === b.id
-                              ? "..."
-                              : "Direct Check-In"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={statusBusyId === b.id}
+                              onClick={() =>
+                                handleStatusAction(b.id, "CONFIRM_WITHOUT_ADVANCE")
+                              }
+                              className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              {statusBusyId === b.id ? "..." : "Confirm"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={statusBusyId === b.id}
+                              onClick={() =>
+                                handleStatusAction(b.id, "CONVERT_DIRECT_CHECKIN")
+                              }
+                              className="rounded-lg bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                            >
+                              {statusBusyId === b.id
+                                ? "..."
+                                : "Direct Check-In"}
+                            </button>
+                          </>
                         )}
                         {(b.status === "CONFIRMED" || b.status === "CHECKED_IN") &&
                           (b.bill_status === "FINALIZED" ||

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRole } from "@/lib/auth/rbac";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/services/audit";
 
 const manualAdvanceSchema = z.object({
@@ -32,9 +32,9 @@ export async function POST(
   }
 
   const { amountPaise, paymentMode, utrNote } = parsed.data;
-  const serviceClient = createServiceClient();
+  let serviceClient = createServiceClient();
 
-  const { data: booking } = await serviceClient
+  let { data: booking, error: bookingErr } = await serviceClient
     .from("bookings")
     .select(
       "id, homestay_id, booking_code, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, status"
@@ -42,6 +42,24 @@ export async function POST(
     .eq("id", bookingId)
     .maybeSingle();
 
+  if (bookingErr) {
+    serviceClient = (await createClient()) as unknown as ReturnType<
+      typeof createServiceClient
+    >;
+    const retry = await serviceClient
+      .from("bookings")
+      .select(
+        "id, homestay_id, booking_code, room_total_paise, food_total_paise, extra_charges_paise, discount_paise, advance_paid_paise, status"
+      )
+      .eq("id", bookingId)
+      .maybeSingle();
+    booking = retry.data;
+    bookingErr = retry.error;
+  }
+
+  if (bookingErr) {
+    return NextResponse.json({ error: bookingErr.message }, { status: 500 });
+  }
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
