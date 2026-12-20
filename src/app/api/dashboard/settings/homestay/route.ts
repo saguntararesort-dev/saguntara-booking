@@ -49,6 +49,10 @@ export async function POST(request: Request) {
     ...(d.perKgCookingRatePaise !== undefined
       ? { per_kg_cooking_rate_paise: d.perKgCookingRatePaise }
       : {}),
+    ...(d.upiId !== undefined ? { upi_id: d.upiId || null } : {}),
+    ...(d.upiPayeeName !== undefined
+      ? { upi_payee_name: d.upiPayeeName || null }
+      : {}),
     check_in_time: d.checkInTime,
     check_out_time: d.checkOutTime,
     food_rules_en: d.foodRulesEn,

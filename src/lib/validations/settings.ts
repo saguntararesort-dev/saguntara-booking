@@ -24,6 +24,14 @@ export const homestaySettingsSchema = z.object({
   googleReviewUrl: z.string().trim().url().optional().or(z.literal("")),
   deletePin: z.string().trim().min(3).max(12).regex(/^[0-9a-zA-Z]+$/).optional().or(z.literal("")),
   perKgCookingRatePaise: z.number().int().min(0).max(500000).optional(),
+  upiId: z
+    .string()
+    .trim()
+    .max(100)
+    .regex(/^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/, "Enter a valid UPI ID (e.g. name@okicici)")
+    .optional()
+    .or(z.literal("")),
+  upiPayeeName: z.string().trim().max(100).regex(safeTextRegex).optional().or(z.literal("")),
   checkInTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   checkOutTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   foodRulesEn: z.string().trim().min(5).max(1000).regex(safeTextRegex),

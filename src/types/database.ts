@@ -65,6 +65,8 @@ export type Database = {
           ical_export_token: string | null;
           delete_pin_hash: string | null;
           per_kg_cooking_rate_paise: number;
+          upi_id: string | null;
+          upi_payee_name: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -94,6 +96,8 @@ export type Database = {
           ical_export_token?: string | null;
           delete_pin_hash?: string | null;
           per_kg_cooking_rate_paise?: number;
+          upi_id?: string | null;
+          upi_payee_name?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -123,6 +127,8 @@ export type Database = {
           ical_export_token?: string | null;
           delete_pin_hash?: string | null;
           per_kg_cooking_rate_paise?: number;
+          upi_id?: string | null;
+          upi_payee_name?: string | null;
           created_at?: string;
           updated_at?: string;
         };

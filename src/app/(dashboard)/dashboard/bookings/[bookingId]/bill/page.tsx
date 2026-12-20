@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { canAccessOwnerFinance, getCurrentUserWithRole } from "@/lib/auth/rbac";
+import { DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE_NAME } from "@/lib/upi";
 import BookingPosClient from "@/components/dashboard/BookingPosClient";
 import type { RoomChargeLine, InvoiceTemplateId } from "@/services/pos";
 import type {
@@ -31,7 +32,7 @@ export default async function BookingBillPage({
   ] = await Promise.all([
     supabase
       .from("homestays")
-      .select("gst_enabled, gstin, per_kg_cooking_rate_paise")
+      .select("*")
       .limit(1)
       .maybeSingle(),
     supabase
@@ -164,6 +165,14 @@ export default async function BookingBillPage({
       gstEnabled={homestay?.gst_enabled ?? false}
       gstin={homestay?.gstin ?? null}
       defaultCookingRatePaise={homestay?.per_kg_cooking_rate_paise ?? 25000}
+      upiId={
+        (homestay as { upi_id?: string | null } | null)?.upi_id ||
+        DEFAULT_UPI_ID
+      }
+      upiPayeeName={
+        (homestay as { upi_payee_name?: string | null } | null)
+          ?.upi_payee_name || DEFAULT_UPI_PAYEE_NAME
+      }
       isOwner={isOwner}
       roomLines={roomLines}
       initialInvoiceNumber={invoiceRow?.invoice_number}

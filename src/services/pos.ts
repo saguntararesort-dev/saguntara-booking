@@ -150,6 +150,8 @@ export interface CleanCustomerInvoice {
   items: CleanInvoiceItem[];
   dayGroups?: DayWiseOrderGroup[];
   roomLines?: RoomChargeLine[];
+  upiId?: string | null;
+  upiPayeeName?: string | null;
 }
 
 export function groupItemsByDay(
@@ -213,6 +215,8 @@ export function serializeCleanInvoice(params: {
   discountPaise: number;
   advancePaidPaise: number;
   roomLines?: RoomChargeLine[];
+  upiId?: string | null;
+  upiPayeeName?: string | null;
   items: Array<
     PosFolioItemInput & {
       purchase_price_paise?: number;
@@ -283,6 +287,8 @@ export function serializeCleanInvoice(params: {
     items: cleanItems,
     dayGroups,
     roomLines: params.roomLines,
+    upiId: params.upiId,
+    upiPayeeName: params.upiPayeeName,
   };
 }
 
