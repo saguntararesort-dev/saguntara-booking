@@ -4,6 +4,7 @@ import {
   groupItemsByDay,
   serializeCleanInvoice,
 } from "@/services/pos";
+import { buildUpiPaymentUri } from "@/lib/upi";
 
 describe("Day-Wise Billing & Consolidated Checkout Invoice", () => {
   it("groups food/beverage/extra items chronologically by Day 1, Day 2, Day 3 with accurate subtotals", () => {
@@ -122,5 +123,25 @@ describe("Day-Wise Billing & Consolidated Checkout Invoice", () => {
     expect(split.departingRoomTotalPaise).toBe(220000);
     expect(split.departingFoodTotalPaise).toBe(55000);
     expect(split.departingGrandTotalPaise).toBe(275000);
+  });
+
+  it("builds a valid dynamic UPI payment URI for the exact balance due", () => {
+    const uri = buildUpiPaymentUri({
+      upiId: "abhivengurlekar3357@okicici",
+      payeeName: "Saguntara Beach Homestay",
+      amountPaise: 893550,
+      transactionNote: "Bill INV-2026-042",
+    });
+    expect(uri).toContain("upi://pay?");
+    expect(uri).toContain("pa=abhivengurlekar3357%40okicici");
+    expect(uri).toContain("pn=Saguntara+Beach+Homestay");
+    expect(uri).toContain("am=8935.50");
+    expect(uri).toContain("cu=INR");
+    expect(
+      buildUpiPaymentUri({
+        upiId: "abhivengurlekar3357@okicici",
+        amountPaise: 0,
+      })
+    ).toBeNull();
   });
 });

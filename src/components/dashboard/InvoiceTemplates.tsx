@@ -1,7 +1,13 @@
 "use client";
 
 import { formatDateDDMMYYYY } from "@/lib/date";
+import {
+  buildUpiPaymentUri,
+  DEFAULT_UPI_ID,
+  DEFAULT_UPI_PAYEE_NAME,
+} from "@/lib/upi";
 import { formatInr } from "@/services/pricing";
+import UpiQrCode from "./UpiQrCode";
 import type {
   CleanCustomerInvoice,
   InvoiceTemplateId,
@@ -108,6 +114,17 @@ export default function InvoiceTemplates({
   const todayFormatted = formatDateDDMMYYYY(
     new Date().toISOString().slice(0, 10)
   );
+  const effectiveUpiId = invoice.upiId || DEFAULT_UPI_ID;
+  const effectivePayeeName = invoice.upiPayeeName || DEFAULT_UPI_PAYEE_NAME;
+  const upiUri =
+    invoice.baseBalanceDuePaise > 0
+      ? buildUpiPaymentUri({
+          upiId: effectiveUpiId,
+          payeeName: effectivePayeeName,
+          amountPaise: invoice.baseBalanceDuePaise,
+          transactionNote: `Bill ${invNumber}`,
+        })
+      : null;
 
   const controlsBar = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 print:hidden">
@@ -325,7 +342,28 @@ export default function InvoiceTemplates({
           </div>
 
           {/* Summary Footer */}
-          <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-8 py-5">
+          <div className="flex flex-wrap items-end justify-between gap-6 border-t border-slate-200 bg-slate-50 px-8 py-5">
+            {upiUri ? (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                <UpiQrCode uri={upiUri} size={104} />
+                <div className="text-xs">
+                  <p className="font-bold uppercase tracking-wider text-sky-900">
+                    Scan &amp; Pay via UPI
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                    {formatInr(invoice.baseBalanceDuePaise)}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-slate-600">
+                    {effectiveUpiId}
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    {effectivePayeeName}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div />
+            )}
             <div className="w-72 space-y-2 text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Food &amp; Extras Total</span>
@@ -519,7 +557,25 @@ export default function InvoiceTemplates({
           </div>
 
           {/* Totals */}
-          <div className="flex justify-end border-t-2 border-slate-900 pt-5">
+          <div className="flex flex-wrap items-end justify-between gap-6 border-t-2 border-slate-900 pt-5">
+            {upiUri ? (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <UpiQrCode uri={upiUri} size={96} />
+                <div className="text-xs">
+                  <p className="font-bold uppercase tracking-wider text-slate-800">
+                    Scan &amp; Pay via UPI
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                    {formatInr(invoice.baseBalanceDuePaise)}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-slate-500">
+                    {effectiveUpiId}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div />
+            )}
             <div className="w-64 space-y-2 text-sm">
               <div className="flex justify-between text-slate-500">
                 <span>Subtotal</span>
@@ -688,10 +744,28 @@ export default function InvoiceTemplates({
 
           {/* Footer Summary */}
           <div className="flex flex-wrap items-end justify-between gap-4 border-t border-amber-200 bg-amber-50/70 px-8 py-5">
-            <p className="max-w-xs text-xs text-stone-500">
-              Thank you for staying at Saguntara Beach Homestay. We hope to
-              welcome you back to Vengurla soon!
-            </p>
+            <div className="space-y-2">
+              {upiUri && (
+                <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-white p-2.5">
+                  <UpiQrCode uri={upiUri} size={92} />
+                  <div className="text-xs">
+                    <p className="font-bold text-amber-950">
+                      Scan &amp; Pay via UPI
+                    </p>
+                    <p className="font-mono text-sm font-bold text-emerald-700">
+                      {formatInr(invoice.baseBalanceDuePaise)}
+                    </p>
+                    <p className="font-mono text-[11px] text-stone-500">
+                      {effectiveUpiId}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <p className="max-w-xs text-xs text-stone-500">
+                Thank you for staying at Saguntara Beach Homestay. We hope to
+                welcome you back to Vengurla soon!
+              </p>
+            </div>
             <div className="w-64 space-y-1.5 text-sm">
               <div className="flex justify-between text-stone-600">
                 <span>Total Bill</span>

@@ -34,6 +34,8 @@ interface HomestayData {
   gstin?: string | null;
   google_review_url?: string | null;
   per_kg_cooking_rate_paise?: number;
+  upi_id?: string | null;
+  upi_payee_name?: string | null;
   check_in_time: string;
   check_out_time: string;
   food_rules_en: string;
@@ -132,6 +134,12 @@ export default function SettingsClient({
     initialHomestay?.gst_enabled ?? false
   );
   const [gstin, setGstin] = useState(initialHomestay?.gstin ?? "");
+  const [upiId, setUpiId] = useState(
+    initialHomestay?.upi_id ?? "abhivengurlekar3357@okicici"
+  );
+  const [upiPayeeName, setUpiPayeeName] = useState(
+    initialHomestay?.upi_payee_name ?? "Saguntara Beach Homestay"
+  );
   const [googleReviewUrl, setGoogleReviewUrl] = useState(
     initialHomestay?.google_review_url ?? ""
   );
@@ -269,6 +277,8 @@ export default function SettingsClient({
           0,
           Math.round((Number(perKgCookingRupees) || 0) * 100)
         ),
+        upiId,
+        upiPayeeName,
         checkInTime,
         checkOutTime,
         foodRulesEn,
@@ -682,6 +692,28 @@ export default function SettingsClient({
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
               />
             </label>
+            <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+              <label className="text-xs font-medium text-stone-700">
+                UPI ID for Bill Payment QR
+                <input
+                  type="text"
+                  placeholder="e.g. abhivengurlekar3357@okicici"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value.trim())}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-stone-700">
+                UPI Payee Name
+                <input
+                  type="text"
+                  placeholder="Saguntara Beach Homestay"
+                  value={upiPayeeName}
+                  onChange={(e) => setUpiPayeeName(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
         </div>
         <button
           type="submit"

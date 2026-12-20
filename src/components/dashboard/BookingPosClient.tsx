@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Settings } from "lucide-react";
 import { formatDateDDMMYYYY } from "@/lib/date";
+import {
+  buildUpiPaymentUri,
+  DEFAULT_UPI_ID,
+  DEFAULT_UPI_PAYEE_NAME,
+} from "@/lib/upi";
 import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 import { formatInr } from "@/services/pricing";
 import {
@@ -18,6 +23,7 @@ import {
   type RoomChargeLine,
 } from "@/services/pos";
 import InvoiceTemplates from "./InvoiceTemplates";
+import UpiQrCode from "./UpiQrCode";
 import SplitCheckoutModal from "./SplitCheckoutModal";
 import {
   enqueueSyncMutation,
@@ -43,6 +49,8 @@ interface Props {
   gstEnabled?: boolean;
   gstin?: string | null;
   defaultCookingRatePaise?: number;
+  upiId?: string;
+  upiPayeeName?: string;
   isOwner?: boolean;
   roomLines?: RoomChargeLine[];
   initialInvoiceNumber?: string;
@@ -58,6 +66,8 @@ export default function BookingPosClient({
   gstEnabled = false,
   gstin = null,
   defaultCookingRatePaise = 25000,
+  upiId = DEFAULT_UPI_ID,
+  upiPayeeName = DEFAULT_UPI_PAYEE_NAME,
   isOwner = false,
   roomLines = [],
   initialInvoiceNumber,
@@ -128,6 +138,7 @@ export default function BookingPosClient({
   );
   const [editedAt, setEditedAt] = useState<string | undefined>(initialEditedAt);
   const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [showUpiQr, setShowUpiQr] = useState(false);
 
   const activeRoomLines = useMemo(
     () =>
@@ -542,6 +553,8 @@ export default function BookingPosClient({
       discountPaise,
       advancePaidPaise: booking.advance_paid_paise,
       roomLines,
+      upiId,
+      upiPayeeName,
       items: items.map((it) => ({
         ...it,
         unit: it.isCookingService
@@ -1523,6 +1536,8 @@ export default function BookingPosClient({
                     discountPaise,
                     advancePaidPaise: booking.advance_paid_paise,
                     roomLines,
+                    upiId,
+                    upiPayeeName,
                     items: items.map((it) => ({
                       ...it,
                       unit: it.isCookingService
@@ -1536,6 +1551,49 @@ export default function BookingPosClient({
             >
               Preview Consolidated Invoice &amp; Templates
             </button>
+
+            {folio.baseBalanceDuePaise > 0 && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpiQr((prev) => !prev)}
+                  className="w-full rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-900 transition hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200"
+                >
+                  {showUpiQr
+                    ? "Hide UPI Payment QR"
+                    : `Show UPI Payment QR (${formatInr(folio.baseBalanceDuePaise)})`}
+                </button>
+                {showUpiQr && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-white p-3 dark:border-[#292524] dark:bg-[#141210]">
+                    <UpiQrCode
+                      uri={
+                        buildUpiPaymentUri({
+                          upiId,
+                          payeeName: upiPayeeName,
+                          amountPaise: folio.baseBalanceDuePaise,
+                          transactionNote: `Bill ${invoiceNumber}`,
+                        }) ?? ""
+                      }
+                      size={110}
+                    />
+                    <div className="min-w-0 flex-1 text-xs">
+                      <p className="font-bold text-stone-900 dark:text-[#F5F5F4]">
+                        Scan &amp; Pay Exact Balance
+                      </p>
+                      <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                        {formatInr(folio.baseBalanceDuePaise)}
+                      </p>
+                      <p className="mt-1 truncate font-mono text-[11px] text-stone-500 dark:text-[#A8A29E]">
+                        {upiId}
+                      </p>
+                      <p className="text-[10px] text-stone-400">
+                        {upiPayeeName} &middot; ₹0 Fee
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {billStatus === "FINALIZED" && booking?.status !== "CHECKED_OUT" && (
               <button
