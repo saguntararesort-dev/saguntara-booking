@@ -24,7 +24,13 @@ export const walkInBookingSchema = z
     guestPhone: z
       .string()
       .trim()
-      .regex(/^(\+91)?[6-9]\d{9}$/, "Valid 10-digit mobile required"),
+      .transform((val) => {
+        const digits = val.replace(/[^0-9]/g, "");
+        if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+        if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+        return digits;
+      })
+      .pipe(z.string().regex(/^[6-9]\d{9}$/, "Valid 10-digit mobile required")),
     guestEmail: z.string().trim().email().optional().or(z.literal("")),
     source: z.enum(["WALK_IN", "PHONE"]),
     bookingType: z.enum(["ADVANCE", "DIRECT_WALK_IN"]).default("ADVANCE"),
@@ -90,7 +96,13 @@ export const editBookingSchema = z
     guestPhone: z
       .string()
       .trim()
-      .regex(/^(\+91)?[6-9]\d{9}$/, "Valid 10-digit mobile required"),
+      .transform((val) => {
+        const digits = val.replace(/[^0-9]/g, "");
+        if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+        if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+        return digits;
+      })
+      .pipe(z.string().regex(/^[6-9]\d{9}$/, "Valid 10-digit mobile required")),
     checkInDate: z.string().regex(isoDateRegex, "Invalid check-in date"),
     checkOutDate: z.string().regex(isoDateRegex, "Invalid check-out date"),
     roomIds: z.array(z.string().uuid("Invalid room ID")).min(1, "Select at least one room"),

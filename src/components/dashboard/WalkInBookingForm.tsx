@@ -212,11 +212,18 @@ export default function WalkInBookingForm({
     }
   }
 
+  function normalizeMobile10(raw: string): string {
+    const digits = raw.replace(/[^0-9]/g, "");
+    if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+    if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+    return digits;
+  }
+
   async function handleGoToStep2() {
     setStatus(null);
-    const digits = guestPhone.replace(/[^0-9]/g, "");
-    if (digits.length < 10) {
-      setStatus("Please enter a valid 10-digit mobile number.");
+    const normalizedPhone = normalizeMobile10(guestPhone);
+    if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
+      setStatus("Please enter a valid 10-digit Indian mobile number (starting with 6–9).");
       return;
     }
     if (guestName.trim().length < 2) {
@@ -289,7 +296,7 @@ export default function WalkInBookingForm({
             paymentAction === "PAID_NOW" ? effectiveAdvancePaise : undefined,
           collectHalfAdvance: paymentAction === "PAID_NOW",
           guestName,
-          guestPhone,
+          guestPhone: normalizeMobile10(guestPhone),
           checkInDate,
           checkOutDate,
           adults,
@@ -305,7 +312,18 @@ export default function WalkInBookingForm({
       });
       const data = await res.json();
       if (!res.ok) {
-        setStatus(data.error ?? "Failed to create booking");
+        const fieldSummary =
+          data.details && typeof data.details === "object"
+            ? Object.entries(data.details as Record<string, string[]>)
+                .filter(([, v]) => Array.isArray(v) && v.length > 0)
+                .map(([k, v]) => `${k}: ${v.join(", ")}`)
+                .join(" | ")
+            : "";
+        setStatus(
+          fieldSummary
+            ? `${data.error ?? "Failed to create booking"} (${fieldSummary})`
+            : (data.error ?? "Failed to create booking")
+        );
         return;
       }
 
@@ -347,7 +365,7 @@ export default function WalkInBookingForm({
           id: bookingId,
           bookingCode,
           guestName,
-          guestPhone,
+          guestPhone: normalizeMobile10(guestPhone),
         });
         setStatus(
           paymentAction === "WALK_IN_DIRECT"
