@@ -21,6 +21,7 @@ export interface BookingRoomOption {
 export interface DashboardBookingRow {
   id: string;
   booking_code: string;
+  customer_id?: string | null;
   guest_name: string;
   guest_phone: string;
   check_in_date: string;
@@ -405,7 +406,17 @@ export default function DashboardBookingsClient({
                     </td>
                     <td className="px-3 py-3">
                       <div className="font-medium text-[#1C1917] dark:text-[#F5F5F4]">
-                        {b.guest_name}
+                        {b.customer_id ? (
+                          <Link
+                            href={`/dashboard/customers/${b.customer_id}`}
+                            className="hover:text-[#92400E] hover:underline dark:hover:text-[#F59E0B]"
+                            title="Open Party Ledger"
+                          >
+                            {b.guest_name}
+                          </Link>
+                        ) : (
+                          b.guest_name
+                        )}
                       </div>
                       <div className="text-xs text-[#57534E] dark:text-[#A8A29E]">
                         {b.guest_phone}

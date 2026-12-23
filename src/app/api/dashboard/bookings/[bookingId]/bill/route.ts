@@ -71,7 +71,7 @@ async function syncBookingDraftItems(
   const { data: booking } = await serviceClient
     .from("bookings")
     .select(
-      "id, booking_code, guest_name, check_in_date, check_out_date, room_total_paise, advance_paid_paise, status, rooms(room_number, name)"
+      "id, booking_code, customer_id, guest_name, check_in_date, check_out_date, room_total_paise, advance_paid_paise, status, rooms(room_number, name)"
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -114,6 +114,7 @@ async function syncBookingDraftItems(
                 : item.quantity * item.unitPricePaise;
             return {
               booking_id: bookingId,
+              customer_id: booking.customer_id ?? null,
               menu_item_id: item.menuItemId ?? null,
               item_name_snapshot: item.itemName,
               category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
@@ -153,6 +154,7 @@ async function syncBookingDraftItems(
     .upsert(
       {
         booking_id: bookingId,
+        customer_id: booking.customer_id ?? null,
         invoice_number: invoiceNumber,
         status: billStatus,
         edited_at: nowStamp,

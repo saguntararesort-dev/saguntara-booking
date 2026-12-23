@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDateDDMMYYYY } from "@/lib/date";
 import { calculateFinalBalance } from "@/services/billing";
 import { calculateOnlineGrossUp } from "@/services/folio";
 import { formatInr } from "@/services/pricing";
+import CustomerSelect, { type CustomerOption } from "./CustomerSelect";
 
 export interface PosBooking {
   id: string;
@@ -55,6 +57,7 @@ export default function BillingPosClient({
   const [editAdvanceRupees, setEditAdvanceRupees] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [partyFilter, setPartyFilter] = useState<CustomerOption | null>(null);
 
   const activeBooking = bookings.find((b) => b.id === selectedId) ?? bookings[0];
 
@@ -228,7 +231,30 @@ export default function BillingPosClient({
   });
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm print:hidden dark:border-stone-800 dark:bg-stone-900">
+        <div className="min-w-[260px] flex-1">
+          <CustomerSelect
+            selectedCustomer={partyFilter}
+            placeholder="Find party / customer ledger or active stay..."
+            onSelect={(c) => {
+              setPartyFilter(c);
+              if (c?.activeBookingId && bookings.some((b) => b.id === c.activeBookingId)) {
+                setSelectedId(c.activeBookingId);
+              }
+            }}
+          />
+        </div>
+        {partyFilter && (
+          <Link
+            href={`/dashboard/customers/${partyFilter.id}`}
+            className="rounded-xl bg-amber-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-900"
+          >
+            Open Party Ledger &rarr;
+          </Link>
+        )}
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left: 1-Tap Menu / Product Grid */}
       <div className="space-y-4 lg:col-span-7 print:hidden">
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900">
@@ -507,6 +533,7 @@ export default function BillingPosClient({
           </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }

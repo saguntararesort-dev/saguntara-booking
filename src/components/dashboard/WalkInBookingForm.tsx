@@ -7,6 +7,7 @@ import { AlertTriangle, Check } from "lucide-react";
 import { formatInr } from "@/services/pricing";
 import { formatDateDDMMYYYY } from "@/lib/date";
 import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
+import CustomerSelect, { type CustomerOption } from "./CustomerSelect";
 
 interface RoomOption {
   id: string;
@@ -51,6 +52,8 @@ export default function WalkInBookingForm({
   const [step, setStep] = useState<1 | 2>(1);
 
   // Step 1: Guest & Dates
+  const [selectedCustomer, setSelectedCustomer] =
+    useState<CustomerOption | null>(null);
   const [guestPhone, setGuestPhone] = useState("");
   const [guestName, setGuestName] = useState("");
   const [returningGuestInfo, setReturningGuestInfo] = useState<{
@@ -91,6 +94,9 @@ export default function WalkInBookingForm({
   const [roomModes, setRoomModes] = useState<Record<string, "AC" | "NON_AC">>(
     {}
   );
+  const [roomDates, setRoomDates] = useState<
+    Record<string, { checkInDate: string; checkOutDate: string }>
+  >({});
 
   // 3-Way Payment Action
   const [paymentAction, setPaymentAction] =
@@ -123,13 +129,21 @@ export default function WalkInBookingForm({
     selectedRoomIds.includes(r.id)
   );
 
-  const selectedRoomsRatePaise = selectedRoomsList.reduce((sum, r) => {
+  const selectedRoomsStayPaise = selectedRoomsList.reduce((sum, r) => {
     const mode = roomModes[r.id] ?? r.category;
     const rate =
       mode === "NON_AC" && r.allow_ac_switch && r.non_ac_rate_paise
         ? r.non_ac_rate_paise
         : r.base_rate_paise;
-    return sum + rate;
+    const rDates = roomDates[r.id];
+    const rIn = rDates?.checkInDate ?? checkInDate;
+    const rOut = rDates?.checkOutDate ?? checkOutDate;
+    const rNights = Math.max(
+      1,
+      Math.round((new Date(rOut).getTime() - new Date(rIn).getTime()) / 86400000) ||
+        1
+    );
+    return sum + rate * rNights;
   }, 0);
 
   const combinedMaxCapacity = selectedRoomsList.reduce(
@@ -141,7 +155,7 @@ export default function WalkInBookingForm({
     selectedRoomsList.length > 0 && totalGuests > combinedMaxCapacity;
 
   const estimatedTotalPaise =
-    (selectedRoomsRatePaise + extraMattressQty * 50000) * nights;
+    selectedRoomsStayPaise + extraMattressQty * 50000 * nights;
   const estimatedHalfAdvancePaise = Math.round(estimatedTotalPaise * 0.5);
   const effectiveAdvancePaise =
     paymentAction === "WALK_IN_DIRECT"
@@ -286,6 +300,8 @@ export default function WalkInBookingForm({
         body: JSON.stringify({
           roomIds: activeSelectedRoomIds,
           roomModes,
+          roomDates,
+          customerId: selectedCustomer?.id,
           source,
           bookingType:
             paymentAction === "WALK_IN_DIRECT" ? "DIRECT_WALK_IN" : "ADVANCE",
@@ -446,7 +462,7 @@ export default function WalkInBookingForm({
           <div className="space-y-3 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] p-4 dark:border-[#292524] dark:bg-[#141210]">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wide text-[#92400E] dark:text-[#F59E0B]">
-                Guest Details
+                Party / Guest Selection
               </span>
               {returningGuestInfo?.found && (
                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
@@ -455,6 +471,17 @@ export default function WalkInBookingForm({
                 </span>
               )}
             </div>
+
+            <CustomerSelect
+              selectedCustomer={selectedCustomer}
+              onSelect={(c) => {
+                setSelectedCustomer(c);
+                if (c) {
+                  setGuestName(c.full_name);
+                  setGuestPhone(c.phone);
+                }
+              }}
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="text-xs font-medium text-stone-700 dark:text-[#A8A29E]">
@@ -820,6 +847,62 @@ export default function WalkInBookingForm({
                           >
                             Non-AC ({formatInr(r.non_ac_rate_paise)})
                           </button>
+                        </div>
+                      )}
+
+                      {checked && (
+                        <div
+                          className="space-y-1.5 border-t border-amber-200 pt-2 dark:border-[#292524]"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-semibold text-stone-500 dark:text-[#A8A29E]">
+                            <span>Room Dates (Optional Override)</span>
+                            {roomDates[r.id] && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRoomDates((prev) => {
+                                    const next = { ...prev };
+                                    delete next[r.id];
+                                    return next;
+                                  })
+                                }
+                                className="text-amber-700 hover:underline dark:text-amber-400"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <DateInputDDMMYYYY
+                              value={roomDates[r.id]?.checkInDate ?? checkInDate}
+                              onChange={(val) =>
+                                setRoomDates((prev) => ({
+                                  ...prev,
+                                  [r.id]: {
+                                    checkInDate: val,
+                                    checkOutDate:
+                                      prev[r.id]?.checkOutDate ?? checkOutDate,
+                                  },
+                                }))
+                              }
+                              className="w-full rounded border border-stone-300 bg-white px-2 py-1 text-[10px] dark:border-[#292524] dark:bg-[#1C1917]"
+                            />
+                            <DateInputDDMMYYYY
+                              value={roomDates[r.id]?.checkOutDate ?? checkOutDate}
+                              onChange={(val) =>
+                                setRoomDates((prev) => ({
+                                  ...prev,
+                                  [r.id]: {
+                                    checkInDate:
+                                      prev[r.id]?.checkInDate ?? checkInDate,
+                                    checkOutDate: val,
+                                  },
+                                }))
+                              }
+                              className="w-full rounded border border-stone-300 bg-white px-2 py-1 text-[10px] dark:border-[#292524] dark:bg-[#1C1917]"
+                            />
+                          </div>
                         </div>
                       )}
                     </div>
