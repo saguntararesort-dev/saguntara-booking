@@ -134,6 +134,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      customers: {
+        Row: {
+          id: string;
+          homestay_id: string | null;
+          full_name: string;
+          phone: string;
+          email: string | null;
+          address: string | null;
+          id_type: string | null;
+          id_number: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          homestay_id?: string | null;
+          full_name: string;
+          phone: string;
+          email?: string | null;
+          address?: string | null;
+          id_type?: string | null;
+          id_number?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          homestay_id?: string | null;
+          full_name?: string;
+          phone?: string;
+          email?: string | null;
+          address?: string | null;
+          id_type?: string | null;
+          id_number?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           id: string;
@@ -337,6 +376,7 @@ export type Database = {
           booking_code: string;
           homestay_id: string;
           room_id: string;
+          customer_id: string | null;
           guest_id: string | null;
           guest_name: string;
           guest_phone: string;
@@ -386,6 +426,7 @@ export type Database = {
           booking_code: string;
           homestay_id: string;
           room_id: string;
+          customer_id?: string | null;
           guest_id?: string | null;
           guest_name: string;
           guest_phone: string;
@@ -701,6 +742,7 @@ export type Database = {
         Row: {
           id: string;
           booking_id: string;
+          customer_id: string | null;
           menu_item_id: string | null;
           item_name_snapshot: string;
           category: FoodCategory;
@@ -721,6 +763,7 @@ export type Database = {
         Insert: {
           id?: string;
           booking_id: string;
+          customer_id?: string | null;
           menu_item_id?: string | null;
           item_name_snapshot: string;
           category: FoodCategory;
@@ -775,6 +818,7 @@ export type Database = {
         Row: {
           id: string;
           booking_id: string;
+          customer_id: string | null;
           invoice_number: string;
           template_id: "COASTAL_CLASSIC" | "MINIMAL_MODERN" | "WARM_KONKAN";
           status: "DRAFT" | "FINALIZED";
@@ -788,6 +832,7 @@ export type Database = {
         Insert: {
           id?: string;
           booking_id: string;
+          customer_id?: string | null;
           invoice_number: string;
           template_id?: "COASTAL_CLASSIC" | "MINIMAL_MODERN" | "WARM_KONKAN";
           status?: "DRAFT" | "FINALIZED";
@@ -801,6 +846,7 @@ export type Database = {
         Update: {
           id?: string;
           booking_id?: string;
+          customer_id?: string | null;
           invoice_number?: string;
           template_id?: "COASTAL_CLASSIC" | "MINIMAL_MODERN" | "WARM_KONKAN";
           status?: "DRAFT" | "FINALIZED";

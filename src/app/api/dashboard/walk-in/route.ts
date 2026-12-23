@@ -91,12 +91,24 @@ export async function POST(request: Request) {
   let nights = 1;
   const roomBookingsPayload: Array<{
     room_id: string;
+    check_in_date: string;
+    check_out_date: string;
     nightly_rate_paise: number;
     selected_mode: "AC" | "NON_AC";
   }> = [];
 
   for (let idx = 0; idx < rooms.length; idx++) {
     const r = rooms[idx];
+    const overrideDates = input.roomDates?.[r.id];
+    const roomCheckIn = overrideDates?.checkInDate ?? input.checkInDate;
+    const roomCheckOut = overrideDates?.checkOutDate ?? input.checkOutDate;
+    if (roomCheckOut <= roomCheckIn) {
+      return NextResponse.json(
+        { error: `Invalid stay dates for Room ${r.room_number}` },
+        { status: 400 }
+      );
+    }
+
     const requestedMode = input.roomModes?.[r.id] ?? r.category;
     const effectiveMode: "AC" | "NON_AC" =
       requestedMode === "NON_AC" && r.allow_ac_switch && r.non_ac_rate_paise
@@ -113,16 +125,18 @@ export async function POST(request: Request) {
         effectiveMode === "NON_AC" ? null : r.weekend_rate_paise,
       extraAdultRatePaise: r.extra_adult_rate_paise,
       adults: idx === 0 ? input.adults : 1,
-      checkInDate: input.checkInDate,
-      checkOutDate: input.checkOutDate,
+      checkInDate: roomCheckIn,
+      checkOutDate: roomCheckOut,
       seasonalRates: roomSeasons,
       discountEnabled: r.discount_enabled,
       discountPercent: r.discount_percent,
     });
-    nights = pricing.nights;
+    if (idx === 0) nights = pricing.nights;
     combinedRoomTotalPaise += pricing.roomTotalPaise;
     roomBookingsPayload.push({
       room_id: r.id,
+      check_in_date: roomCheckIn,
+      check_out_date: roomCheckOut,
       nightly_rate_paise: Math.round(pricing.roomTotalPaise / pricing.nights),
       selected_mode: effectiveMode,
     });
@@ -162,6 +176,25 @@ export async function POST(request: Request) {
   );
 
   const primaryRoom = rooms[0];
+  let resolvedCustomerId: string | null = input.customerId ?? null;
+  if (!resolvedCustomerId) {
+    const { data: upsertedCustomer } = await dbClient
+      .from("customers")
+      .upsert(
+        {
+          homestay_id: primaryRoom.homestay_id,
+          full_name: input.guestName,
+          phone: input.guestPhone,
+          email: input.guestEmail || null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "phone" }
+      )
+      .select("id")
+      .maybeSingle();
+    resolvedCustomerId = upsertedCustomer?.id ?? null;
+  }
+
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const bookingCode = `SGT-${datePart}-${crypto
     .randomBytes(2)
@@ -174,6 +207,7 @@ export async function POST(request: Request) {
       booking_code: bookingCode,
       homestay_id: primaryRoom.homestay_id,
       room_id: primaryRoom.id,
+      customer_id: resolvedCustomerId,
       guest_name: input.guestName,
       guest_phone: input.guestPhone,
       guest_email: input.guestEmail || null,
@@ -215,8 +249,8 @@ export async function POST(request: Request) {
       roomBookingsPayload.map((rb) => ({
         booking_id: booking.id,
         room_id: rb.room_id,
-        check_in_date: input.checkInDate,
-        check_out_date: input.checkOutDate,
+        check_in_date: rb.check_in_date,
+        check_out_date: rb.check_out_date,
         nightly_rate_paise: rb.nightly_rate_paise,
         selected_mode: rb.selected_mode,
         status: bookingStatus,

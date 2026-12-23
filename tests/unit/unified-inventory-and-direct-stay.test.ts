@@ -297,4 +297,30 @@ describe("Unified Inventory & Direct Walk-In Validations", () => {
     });
     expect(negativeAdvance.success).toBe(false);
   });
+
+  it("validates multi-duration per-room dates and customerId in walkInBookingSchema", () => {
+    const secondRoomId = "22222222-2222-4222-8222-222222222222";
+    const customerId = "33333333-3333-4333-8333-333333333333";
+    const parsed = walkInBookingSchema.safeParse({
+      customerId,
+      roomIds: [validUuid, secondRoomId],
+      roomDates: {
+        [validUuid]: { checkInDate: "2026-12-18", checkOutDate: "2026-12-22" },
+        [secondRoomId]: { checkInDate: "2026-12-18", checkOutDate: "2026-12-20" },
+      },
+      checkInDate: "2026-12-18",
+      checkOutDate: "2026-12-22",
+      adults: 4,
+      children: 1,
+      guestName: "Yogesh Paradkar",
+      guestPhone: "+91 90046 51019",
+      source: "WALK_IN",
+      paymentAction: "WALK_IN_DIRECT",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.guestPhone).toBe("9004651019");
+      expect(parsed.data.customerId).toBe(customerId);
+    }
+  });
 });
