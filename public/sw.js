@@ -1,5 +1,4 @@
-const CACHE_NAME = "saguntara-pos-v1";
-const OFFLINE_SHELL = ["/dashboard", "/login", "/offline"];
+const CACHE_NAME = "saguntara-pos-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -17,8 +16,8 @@ self.addEventListener("activate", (event) => {
           keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
         )
       )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -28,15 +27,26 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok && (url.pathname.startsWith("/dashboard") || url.pathname.startsWith("/_next/static/"))) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match("/dashboard")))
-  );
+  // Never intercept Next.js static chunks with HTML fallback
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      fetch(req).catch(() => caches.match(req).then((c) => c || Response.error()))
+    );
+    return;
+  }
+
+  // Only cache and offline-fallback full page navigations
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok && url.pathname.startsWith("/dashboard")) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match("/dashboard")))
+    );
+  }
 });
