@@ -207,7 +207,7 @@ export async function POST(request: Request) {
       booking_code: bookingCode,
       homestay_id: primaryRoom.homestay_id,
       room_id: primaryRoom.id,
-      customer_id: resolvedCustomerId,
+      ...(resolvedCustomerId ? { customer_id: resolvedCustomerId } : {}),
       guest_name: input.guestName,
       guest_phone: input.guestPhone,
       guest_email: input.guestEmail || null,

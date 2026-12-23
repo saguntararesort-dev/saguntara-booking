@@ -52,14 +52,12 @@ export default function CustomerSelect({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || options.length > 0) return;
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    async function loadInitial() {
       setLoading(true);
       try {
-        const res = await fetch(
-          `/api/dashboard/customers?q=${encodeURIComponent(query.trim())}`
-        );
+        const res = await fetch("/api/dashboard/customers");
         if (res.ok && !cancelled) {
           const data = await res.json();
           setOptions(data.customers ?? []);
@@ -67,16 +65,32 @@ export default function CustomerSelect({
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 150);
-
+    }
+    void loadInitial();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, options.length]);
 
-  async function handleCreateCustomer(e: React.FormEvent) {
-    e.preventDefault();
+  const filteredOptions = options.filter((c) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.full_name.toLowerCase().includes(q) ||
+      c.phone.toLowerCase().includes(q)
+    );
+  });
+
+  async function handleCreateCustomer() {
+    if (newName.trim().length < 2) {
+      setCreateError("Enter guest full name (min 2 chars).");
+      return;
+    }
+    const digits = newPhone.replace(/[^0-9]/g, "");
+    if (digits.length < 10) {
+      setCreateError("Enter a valid 10-digit mobile number.");
+      return;
+    }
     setCreateBusy(true);
     setCreateError(null);
     try {
@@ -93,6 +107,12 @@ export default function CustomerSelect({
       if (!res.ok) {
         setCreateError(data.error ?? "Failed to create customer");
         return;
+      }
+      if (data.customer?.id) {
+        setOptions((prev) => [
+          data.customer,
+          ...prev.filter((p) => p.phone !== data.customer.phone),
+        ]);
       }
       onSelect(data.customer);
       setCreating(false);
@@ -170,7 +190,7 @@ export default function CustomerSelect({
                 </p>
               )}
               {!loading &&
-                options.map((c) => {
+                filteredOptions.map((c) => {
                   const isSelected = selectedCustomer?.id === c.id;
                   return (
                     <button
@@ -222,24 +242,34 @@ export default function CustomerSelect({
               )}
             </div>
           ) : (
-            <form onSubmit={handleCreateCustomer} className="space-y-2.5 p-3">
+            <div className="space-y-2.5 p-3">
               <div className="text-xs font-bold text-stone-900 dark:text-[#F5F5F4]">
                 New Party / Customer
               </div>
               <input
                 type="text"
-                required
                 placeholder="Full Name (e.g. Yogesh Paradkar)"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleCreateCustomer();
+                  }
+                }}
                 className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
               />
               <input
                 type="tel"
-                required
                 placeholder="10-digit Mobile Number"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleCreateCustomer();
+                  }
+                }}
                 className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 font-mono text-xs dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
               />
               <input
@@ -247,6 +277,12 @@ export default function CustomerSelect({
                 placeholder="City / Address (optional)"
                 value={newAddress}
                 onChange={(e) => setNewAddress(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleCreateCustomer();
+                  }
+                }}
                 className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs dark:border-[#292524] dark:bg-[#141210] dark:text-[#F5F5F4]"
               />
               {createError && (
@@ -263,14 +299,15 @@ export default function CustomerSelect({
                   Back
                 </button>
                 <button
-                  type="submit"
+                  type="button"
                   disabled={createBusy}
+                  onClick={() => void handleCreateCustomer()}
                   className="rounded-lg bg-[#92400E] px-3 py-1 text-xs font-bold text-white hover:bg-[#78350F] disabled:opacity-50 dark:bg-[#F59E0B] dark:text-[#291300]"
                 >
                   {createBusy ? "Saving..." : "Save & Select"}
                 </button>
               </div>
-            </form>
+            </div>
           )}
         </div>
       )}
