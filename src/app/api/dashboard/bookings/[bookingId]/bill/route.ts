@@ -114,7 +114,7 @@ async function syncBookingDraftItems(
                 : item.quantity * item.unitPricePaise;
             return {
               booking_id: bookingId,
-              customer_id: booking.customer_id ?? null,
+              ...(booking.customer_id ? { customer_id: booking.customer_id } : {}),
               menu_item_id: item.menuItemId ?? null,
               item_name_snapshot: item.itemName,
               category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
@@ -154,7 +154,7 @@ async function syncBookingDraftItems(
     .upsert(
       {
         booking_id: bookingId,
-        customer_id: booking.customer_id ?? null,
+        ...(booking.customer_id ? { customer_id: booking.customer_id } : {}),
         invoice_number: invoiceNumber,
         status: billStatus,
         edited_at: nowStamp,

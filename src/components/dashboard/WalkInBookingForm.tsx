@@ -301,7 +301,7 @@ export default function WalkInBookingForm({
           roomIds: activeSelectedRoomIds,
           roomModes,
           roomDates,
-          customerId: selectedCustomer?.id,
+          customerId: selectedCustomer?.id || undefined,
           source,
           bookingType:
             paymentAction === "WALK_IN_DIRECT" ? "DIRECT_WALK_IN" : "ADVANCE",
