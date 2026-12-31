@@ -168,4 +168,61 @@ describe("Vyapar Finance Reports, Vendor Udhari & Smart Profit Buckets", () => {
     expect(alloc.allocations[4].recommendedTransferPaise).toBe(66600);
     expect(alloc.remainingSpendableCashPaise).toBe(0);
   });
+
+  it("excludes food orders belonging to deleted/cancelled bookings from all revenue reports", () => {
+    const report = computeVyaparFinanceReport({
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      todayIso: "2026-12-20",
+      bookings: [
+        {
+          id: "b-cancelled",
+          booking_code: "SGT-DEL",
+          guest_name: "Deleted Guest",
+          guest_phone: "9999999999",
+          check_in_date: "2026-12-18",
+          check_out_date: "2026-12-19",
+          status: "CANCELLED",
+          room_total_paise: 250000,
+          food_total_paise: 90000,
+          extra_charges_paise: 0,
+          discount_paise: 0,
+          advance_paid_paise: 0,
+          final_balance_paise: 340000,
+          bill_status: "DRAFT",
+        },
+      ],
+      bookingRooms: [],
+      foodOrders: [
+        {
+          id: "f-deleted-1",
+          booking_id: "b-cancelled",
+          item_name_snapshot: "Surmai Thali",
+          quantity: 2,
+          unit_price_paise: 45000,
+          total_price_paise: 90000,
+          is_cooking_service: false,
+          order_date: "2026-12-18",
+          created_at: "2026-12-18T10:00:00Z",
+        },
+        {
+          id: "f-archived-orphan",
+          booking_id: "b-archived-not-in-list",
+          item_name_snapshot: "Pomfret Thali",
+          quantity: 1,
+          unit_price_paise: 48000,
+          total_price_paise: 48000,
+          is_cooking_service: false,
+          order_date: "2026-12-18",
+          created_at: "2026-12-18T11:00:00Z",
+        },
+      ],
+      expenses: [],
+    });
+
+    expect(report.kpis.netFoodRevenuePaise).toBe(0);
+    expect(report.kpis.totalNetBilledPaise).toBe(0);
+    expect(report.productReport).toHaveLength(0);
+    expect(report.stackedSeries).toHaveLength(0);
+  });
 });
