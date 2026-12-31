@@ -277,6 +277,7 @@ export function computeVyaparFinanceReport(params: {
   >();
 
   for (const o of foodOrders) {
+    if (!bookingMap.has(o.booking_id)) continue;
     const gross = o.gross_amount_paise ?? o.total_price_paise;
     const discount = Math.max(0, o.discount_amount_paise ?? 0);
     const net = o.net_amount_paise ?? Math.max(0, gross - discount);
