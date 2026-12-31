@@ -83,6 +83,35 @@ export const createExpenseSchema = z.object({
     .regex(safeTextRegex, "Disallowed characters in description"),
   amountPaise: z.number().int().positive("Amount must be positive"),
   expenseDate: z.string().regex(isoDateRegex, "Date must be YYYY-MM-DD"),
+  vendorName: z.string().trim().max(120).regex(safeTextRegex).optional().or(z.literal("")),
+  paymentStatus: z.enum(["PAID", "UDHARI_PENDING"]).default("PAID"),
+});
+
+export const markExpensePaidSchema = z.object({
+  expenseId: z.string().uuid("Invalid expense ID"),
+  paymentStatus: z.enum(["PAID", "UDHARI_PENDING"]).default("PAID"),
+});
+
+export const createProfitBucketSchema = z.object({
+  name: z.string().trim().min(2).max(100).regex(safeTextRegex),
+  category: z.enum([
+    "EMI",
+    "MAINTENANCE",
+    "VENDOR_RESERVE",
+    "OFF_SEASON",
+    "INVESTMENT",
+    "OWNER_DRAW",
+  ]),
+  monthlyTargetPaise: z.number().int().min(0).max(500000000).default(0),
+  totalGoalPaise: z.number().int().min(0).max(500000000).default(0),
+  priorityOrder: z.number().int().min(1).max(100).default(10),
+});
+
+export const bucketTransferSchema = z.object({
+  bucketId: z.string().uuid("Invalid bucket ID"),
+  amountPaise: z.number().int().positive().max(500000000),
+  periodMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  notes: z.string().trim().max(200).regex(safeTextRegex).optional(),
 });
 
 export const dateRangeSchema = z
