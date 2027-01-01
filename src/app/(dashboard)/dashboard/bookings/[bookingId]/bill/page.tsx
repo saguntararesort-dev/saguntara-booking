@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { canAccessOwnerFinance, getCurrentUserWithRole } from "@/lib/auth/rbac";
 import { DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE_NAME } from "@/lib/upi";
+import { buildInvoiceSharePath } from "@/lib/invoice-link";
 import BookingPosClient from "@/components/dashboard/BookingPosClient";
 import type { RoomChargeLine, InvoiceTemplateId } from "@/services/pos";
 import type {
@@ -178,6 +179,7 @@ export default async function BookingBillPage({
       initialInvoiceNumber={invoiceRow?.invoice_number}
       initialTemplateId={(invoiceRow?.template_id as InvoiceTemplateId | undefined) ?? "COASTAL_CLASSIC"}
       initialEditedAt={invoiceRow?.edited_at}
+      invoiceSharePath={buildInvoiceSharePath(bookingId)}
     />
   );
 }

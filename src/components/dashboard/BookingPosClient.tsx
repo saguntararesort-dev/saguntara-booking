@@ -10,6 +10,7 @@ import {
   DEFAULT_UPI_ID,
   DEFAULT_UPI_PAYEE_NAME,
 } from "@/lib/upi";
+import { formatFormalWhatsAppBillMessage } from "@/lib/invoice-whatsapp";
 import DateInputDDMMYYYY from "@/components/DateInputDDMMYYYY";
 import { formatInr } from "@/services/pricing";
 import {
@@ -56,6 +57,7 @@ interface Props {
   initialInvoiceNumber?: string;
   initialTemplateId?: InvoiceTemplateId;
   initialEditedAt?: string;
+  invoiceSharePath?: string | null;
 }
 
 export default function BookingPosClient({
@@ -73,6 +75,7 @@ export default function BookingPosClient({
   initialInvoiceNumber,
   initialTemplateId = "COASTAL_CLASSIC",
   initialEditedAt,
+  invoiceSharePath = null,
 }: Props) {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -747,25 +750,60 @@ export default function BookingPosClient({
     const cleanPhone = booking.guest_phone.replace(/[^0-9]/g, "");
     const phoneWithCountry =
       cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-    const lines = items
-      .map(
-        (it) =>
-          `• ${it.itemName}${it.isCookingService && it.weightKg ? ` (${it.weightKg}kg)` : ` x${it.quantity}`}: ${formatInr(it.isCookingService && it.weightKg ? Math.round(it.weightKg * it.unitPricePaise) : it.quantity * it.unitPricePaise)}`
-      )
-      .join("\n");
-    const msg =
-      `${whatsAppGreeting} ${booking.guest_name}! Saguntara Homestay Bill (${booking.booking_code})\n` +
-      `Room: ${booking.room_number} (${booking.room_name})\n` +
-      `Room Charges: ${formatInr(folio.roomTotalPaise)}\n` +
-      (lines ? `Food & Items:\n${lines}\n` : "") +
-      `Advance Paid: -${formatInr(folio.advancePaidPaise)}\n` +
-      `Balance Due: ${formatInr(folio.baseBalanceDuePaise)}`;
+
+    const roomSummary =
+      activeRoomLines.length > 0
+        ? activeRoomLines
+            .map((r) => `Room ${r.roomNumber} (${r.roomName})`)
+            .join(", ")
+        : `Room ${booking.room_number} (${booking.room_name})`;
+
+    const pdfInvoiceUrl =
+      invoiceSharePath && typeof window !== "undefined"
+        ? `${window.location.origin}${invoiceSharePath}`
+        : null;
+
+    const msg = formatFormalWhatsAppBillMessage({
+      greeting: whatsAppGreeting,
+      guestName: booking.guest_name,
+      bookingCode: booking.booking_code,
+      invoiceNumber,
+      roomSummary,
+      checkInDate: booking.check_in_date,
+      checkOutDate: booking.check_out_date,
+      roomTotalPaise: folio.roomTotalPaise,
+      foodAndExtrasPaise: folio.foodTotalPaise + folio.extraChargesPaise,
+      discountPaise: folio.discountPaise,
+      gstPaise: folio.cgstPaise + folio.sgstPaise,
+      advancePaidPaise: folio.advancePaidPaise,
+      balanceDuePaise: folio.baseBalanceDuePaise,
+      upiId,
+      upiPayeeName,
+      pdfInvoiceUrl,
+    });
+
     window.open(
       `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(msg)}`,
       "_blank",
       "noopener,noreferrer"
     );
-  }, [booking, folio.advancePaidPaise, folio.baseBalanceDuePaise, folio.roomTotalPaise, items, whatsAppGreeting]);
+  }, [
+    activeRoomLines,
+    booking,
+    folio.advancePaidPaise,
+    folio.baseBalanceDuePaise,
+    folio.cgstPaise,
+    folio.discountPaise,
+    folio.extraChargesPaise,
+    folio.foodTotalPaise,
+    folio.roomTotalPaise,
+    folio.sgstPaise,
+    invoiceNumber,
+    invoiceSharePath,
+    upiId,
+    upiPayeeName,
+    whatsAppGreeting,
+  ]);
 
   // Keyboard hotkeys: F2/Search, Enter/Add top item, F4/Edit last price, F7/Save Draft, F8/Cash & Print, F9/WhatsApp, Esc/Clear
   useEffect(() => {
