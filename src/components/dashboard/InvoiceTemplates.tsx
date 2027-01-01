@@ -63,6 +63,7 @@ export default function InvoiceTemplates({
   invoice,
   templateId,
   printMode,
+  publicMode = false,
   onSelectTemplate,
   onPrint,
   onSendWhatsApp,
@@ -71,6 +72,7 @@ export default function InvoiceTemplates({
   invoice: CleanCustomerInvoice;
   templateId: InvoiceTemplateId;
   printMode: "A4" | "THERMAL_80MM";
+  publicMode?: boolean;
   onSelectTemplate: (next: InvoiceTemplateId) => void;
   onPrint: () => void;
   onSendWhatsApp: () => void;
@@ -796,7 +798,7 @@ export default function InvoiceTemplates({
         </div>
       )}
       </div>
-      {stickyFooterBar}
+      {!publicMode && stickyFooterBar}
     </div>
   );
 }
