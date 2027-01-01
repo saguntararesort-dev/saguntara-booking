@@ -958,10 +958,18 @@ export default function ProfitReportClient({
                 onChange={(e) => setNewBucketGoal(e.target.value.replace(/[^0-9]/g, ""))}
                 className="rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
               />
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Priority (1-100)"
+                value={newBucketPriority}
+                onChange={(e) => setNewBucketPriority(e.target.value.replace(/[^0-9]/g, ""))}
+                className="rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs dark:border-[#292524] dark:bg-[#141210]"
+              />
               <button
                 type="submit"
                 disabled={bucketBusyId === "create"}
-                className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 sm:col-span-6"
               >
                 Save Bucket
               </button>
@@ -1011,16 +1019,42 @@ export default function ProfitReportClient({
 
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-mono text-[11px] text-stone-500">{pct}% funded</span>
-                    <button
-                      type="button"
-                      disabled={bucketBusyId === b.id || b.recommendedTransferPaise <= 0}
-                      onClick={() =>
-                        void handleMarkTransferred(b.id, b.recommendedTransferPaise)
-                      }
-                      className="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-40"
-                    >
-                      {bucketBusyId === b.id ? "Saving..." : "Mark Transferred"}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {!b.id.startsWith("default-") && (
+                        <button
+                          type="button"
+                          disabled={bucketBusyId === b.id}
+                          onClick={async () => {
+                            setBucketBusyId(b.id);
+                            try {
+                              const res = await fetch(
+                                `/api/dashboard/profit/buckets?id=${encodeURIComponent(b.id)}`,
+                                { method: "DELETE" }
+                              );
+                              if (res.ok) {
+                                setToast(`Archived bucket "${b.name}".`);
+                                await loadRange();
+                              }
+                            } finally {
+                              setBucketBusyId(null);
+                            }
+                          }}
+                          className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-100 dark:border-[#292524] dark:text-[#A8A29E]"
+                        >
+                          Archive
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={bucketBusyId === b.id || b.recommendedTransferPaise <= 0}
+                        onClick={() =>
+                          void handleMarkTransferred(b.id, b.recommendedTransferPaise)
+                        }
+                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-40"
+                      >
+                        {bucketBusyId === b.id ? "Saving..." : "Mark Transferred"}
+                      </button>
+                    </div>
                   </div>
                 </article>
               );

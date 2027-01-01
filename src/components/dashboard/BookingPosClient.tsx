@@ -302,8 +302,6 @@ export default function BookingPosClient({
     [folio.baseBalanceDuePaise, cashPartPaise]
   );
 
-  const top24Menu = useMemo(() => rankTop24MenuItems(menu), [menu]);
-
   const displayedGridItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const tabFiltered = menu.filter((m) => {
@@ -612,9 +610,17 @@ export default function BookingPosClient({
     bookingId,
     discountPaise,
     extraChargesPaise,
+    gstEnabled,
+    gstin,
+    invoiceNumber,
     items,
+    menu,
     persistDraftLocally,
+    roomLines,
     router,
+    templateId,
+    upiId,
+    upiPayeeName,
   ]);
 
   const handleExtendStay = useCallback(async () => {
