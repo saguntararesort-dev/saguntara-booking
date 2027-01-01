@@ -215,33 +215,107 @@ export function computeVyaparFinanceReport(params: {
     return row;
   };
 
+  // Group valid booking_rooms by booking_id so invoice-level discounts
+  // (bookings.discount_paise) can be allocated accurately across each room.
+  const bookingRoomsByBookingId = new Map<string, FinanceBookingRoomInput[]>();
   for (const br of bookingRooms) {
     if (!bookingMap.has(br.booking_id)) continue;
-    const nights = diffNights(br.check_in_date, br.check_out_date);
-    const gross = br.gross_amount_paise ?? br.nightly_rate_paise * nights;
-    const discount = Math.max(0, br.discount_amount_paise ?? 0);
-    const net = br.net_amount_paise ?? Math.max(0, gross - discount);
+    const list = bookingRoomsByBookingId.get(br.booking_id) ?? [];
+    list.push(br);
+    bookingRoomsByBookingId.set(br.booking_id, list);
+  }
 
-    grossRoomTariffPaise += gross;
-    roomDiscountPaise += discount;
-    netRoomRevenueFromLines += net;
+  for (const [bookingId, lines] of bookingRoomsByBookingId.entries()) {
+    const booking = bookingMap.get(bookingId);
+    if (!booking) continue;
 
-    const existing = roomAuditMap.get(br.room_id) ?? {
-      roomId: br.room_id,
-      roomNumber: br.room_number,
-      roomName: br.room_name,
-      nights: 0,
-      grossPaise: 0,
-      discountPaise: 0,
-      netPaise: 0,
-    };
-    existing.nights += nights;
-    existing.grossPaise += gross;
-    existing.discountPaise += discount;
-    existing.netPaise += net;
-    roomAuditMap.set(br.room_id, existing);
+    const lineMeta = lines.map((br) => {
+      const nights = diffNights(br.check_in_date, br.check_out_date);
+      const gross = br.gross_amount_paise ?? br.nightly_rate_paise * nights;
+      const explicitDiscount = Math.max(0, br.discount_amount_paise ?? 0);
+      return { br, nights, gross, explicitDiscount };
+    });
 
-    ensureDay(br.check_in_date).roomPaise += net;
+    const explicitDiscountSum = lineMeta.reduce(
+      (sum, item) => sum + item.explicitDiscount,
+      0
+    );
+    const unallocatedDiscount = Math.max(
+      0,
+      Math.max(0, booking.discount_paise ?? 0) - explicitDiscountSum
+    );
+
+    const totalAvailableGross = lineMeta.reduce(
+      (sum, item) => sum + Math.max(0, item.gross - item.explicitDiscount),
+      0
+    );
+    let discountLeft = Math.min(unallocatedDiscount, totalAvailableGross);
+    const lineCount = lineMeta.length;
+
+    lineMeta.forEach(({ br, nights, gross, explicitDiscount }, idx) => {
+      const availableGross = Math.max(0, gross - explicitDiscount);
+      let extraDiscount = 0;
+
+      if (discountLeft > 0 && availableGross > 0) {
+        if (idx === lineCount - 1) {
+          extraDiscount = Math.min(availableGross, discountLeft);
+        } else if (totalAvailableGross > 0) {
+          const share = Math.round(
+            (unallocatedDiscount * availableGross) / totalAvailableGross
+          );
+          extraDiscount = Math.min(availableGross, discountLeft, share);
+        } else {
+          const equalShare = Math.round(unallocatedDiscount / lineCount);
+          extraDiscount = Math.min(availableGross, discountLeft, equalShare);
+        }
+        discountLeft -= extraDiscount;
+      }
+
+      const discount = Math.min(gross, explicitDiscount + extraDiscount);
+      const net =
+        extraDiscount > 0
+          ? Math.max(0, gross - discount)
+          : (br.net_amount_paise ?? Math.max(0, gross - discount));
+
+      grossRoomTariffPaise += gross;
+      roomDiscountPaise += discount;
+      netRoomRevenueFromLines += net;
+
+      const existing = roomAuditMap.get(br.room_id) ?? {
+        roomId: br.room_id,
+        roomNumber: br.room_number,
+        roomName: br.room_name,
+        nights: 0,
+        grossPaise: 0,
+        discountPaise: 0,
+        netPaise: 0,
+      };
+      existing.nights += nights;
+      existing.grossPaise += gross;
+      existing.discountPaise += discount;
+      existing.netPaise += net;
+      roomAuditMap.set(br.room_id, existing);
+
+      ensureDay(br.check_in_date).roomPaise += net;
+    });
+
+    // If rounding left a few paise unallocated due to earlier caps, apply to any line with room left
+    if (discountLeft > 0) {
+      for (const { br, gross, explicitDiscount } of lineMeta) {
+        if (discountLeft <= 0) break;
+        const existing = roomAuditMap.get(br.room_id);
+        if (!existing) continue;
+        const headroom = Math.max(0, existing.netPaise);
+        if (headroom <= 0 || gross - explicitDiscount <= 0) continue;
+        const add = Math.min(headroom, discountLeft);
+        existing.discountPaise += add;
+        existing.netPaise -= add;
+        roomDiscountPaise += add;
+        netRoomRevenueFromLines -= add;
+        ensureDay(br.check_in_date).roomPaise -= add;
+        discountLeft -= add;
+      }
+    }
   }
 
   // Fallback if bookings exist without booking_rooms rows
