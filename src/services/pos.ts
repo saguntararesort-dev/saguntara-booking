@@ -156,10 +156,12 @@ export interface CleanCustomerInvoice {
 
 export function groupItemsByDay(
   items: CleanInvoiceItem[],
-  checkInDate: string
+  checkInDate: string,
+  checkOutDate?: string
 ): DayWiseOrderGroup[] {
   const byDate = new Map<string, CleanInvoiceItem[]>();
   const fallbackDate = checkInDate.slice(0, 10);
+  const maxDate = checkOutDate ? checkOutDate.slice(0, 10) : null;
 
   for (const item of items) {
     const d = (item.orderDate ?? fallbackDate).slice(0, 10);
@@ -174,7 +176,20 @@ export function groupItemsByDay(
   const checkInMs = new Date(`${fallbackDate}T00:00:00Z`).getTime();
 
   return sortedDates.map((dateIso, idx) => {
-    const groupItems = byDate.get(dateIso) ?? [];
+    const rawGroupItems = byDate.get(dateIso) ?? [];
+    // Safety-net consolidation by (normalized name, unitPricePaise) within the day
+    const mergedMap = new Map<string, CleanInvoiceItem>();
+    for (const it of rawGroupItems) {
+      const key = `${it.name.trim().toLowerCase()}|${it.unitPricePaise}`;
+      const existing = mergedMap.get(key);
+      if (existing) {
+        existing.quantity += it.quantity;
+        existing.lineTotalPaise += it.lineTotalPaise;
+      } else {
+        mergedMap.set(key, { ...it });
+      }
+    }
+    const groupItems = Array.from(mergedMap.values());
     const dailySubtotalPaise = groupItems.reduce(
       (sum, it) => sum + it.lineTotalPaise,
       0
@@ -183,11 +198,12 @@ export function groupItemsByDay(
     const diffDays = Number.isFinite(currentMs - checkInMs)
       ? Math.round((currentMs - checkInMs) / 86400000) + 1
       : idx + 1;
-    const dayNumber = Math.max(1, diffDays);
+    const isOutOfRange =
+      diffDays < 1 || (maxDate !== null && dateIso > maxDate);
     return {
       dateIso,
-      dayNumber,
-      dayLabel: `Day ${dayNumber}`,
+      dayNumber: isOutOfRange ? 0 : diffDays,
+      dayLabel: isOutOfRange ? "Out-of-Range Date" : `Day ${diffDays}`,
       items: groupItems,
       dailySubtotalPaise,
     };
@@ -262,7 +278,11 @@ export function serializeCleanInvoice(params: {
     gstEnabled: params.gstEnabled,
   });
 
-  const dayGroups = groupItemsByDay(cleanItemsWithDate, params.checkInDate);
+  const dayGroups = groupItemsByDay(
+    cleanItemsWithDate,
+    params.checkInDate,
+    params.checkOutDate
+  );
 
   return {
     invoiceNumber: params.invoiceNumber,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { z } from "zod";
 import { authorizeApiRole } from "@/lib/auth/rbac";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
@@ -13,6 +14,7 @@ import { writeAuditLog } from "@/services/audit";
 import { verifyDeletePin } from "@/services/pin";
 
 const billItemSchema = z.object({
+  orderId: z.string().uuid().optional(),
   menuItemId: z.string().uuid().nullable().optional(),
   itemName: z.string().trim().min(1).max(160),
   quantity: z.number().int().min(1).max(100),
@@ -21,6 +23,16 @@ const billItemSchema = z.object({
   isCookingService: z.boolean().optional(),
   orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
+
+function deterministicOrderUuid(parts: string[]): string {
+  const hex = crypto
+    .createHash("sha256")
+    .update(parts.join("|"))
+    .digest("hex")
+    .slice(0, 32);
+  // Format as valid UUID v4-compatible string (version nibble 4, variant nibble 8)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 const pinDeleteSchema = z.object({
   pin: z.string().trim().min(1).max(20),
@@ -83,20 +95,54 @@ async function syncBookingDraftItems(
     .filter((id): id is string => Boolean(id));
   const categoryMap = new Map<string, "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA">();
 
-  const [, menuCatsResult] = await Promise.all([
-    serviceClient.from("food_orders").delete().eq("booking_id", bookingId),
-    menuIds.length > 0
-      ? serviceClient.from("food_menu").select("id, category").in("id", menuIds)
-      : Promise.resolve({ data: [] as { id: string; category: "FISH" | "CHICKEN" | "VEG" | "MALVANI_NASHTA" }[] }),
-  ]);
-
-  for (const m of menuCatsResult.data ?? []) {
-    categoryMap.set(m.id, m.category);
+  if (menuIds.length > 0) {
+    const { data: menuCats } = await serviceClient
+      .from("food_menu")
+      .select("id, category")
+      .in("id", menuIds);
+    for (const m of menuCats ?? []) {
+      categoryMap.set(m.id, m.category);
+    }
   }
+
+  // Deduplicate incoming items deterministically by (orderDate, menuItemId|itemName, unitPricePaise, weightKg)
+  const dedupedMap = new Map<string, z.infer<typeof billItemSchema> & { resolvedId: string; resolvedDate: string }>();
+  for (const item of items) {
+    const resolvedDate = item.orderDate ?? booking.check_in_date;
+    const key = [
+      bookingId,
+      resolvedDate,
+      item.menuItemId ?? item.itemName.trim().toLowerCase(),
+      String(item.unitPricePaise),
+      String(item.weightKg ?? ""),
+      item.isCookingService ? "COOK" : "ITEM",
+    ].join("|");
+    const existing = dedupedMap.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      const resolvedId =
+        item.orderId ??
+        deterministicOrderUuid([
+          bookingId,
+          resolvedDate,
+          item.menuItemId ?? item.itemName.trim().toLowerCase(),
+          String(item.unitPricePaise),
+          String(item.weightKg ?? ""),
+          item.isCookingService ? "COOK" : "ITEM",
+        ]);
+      dedupedMap.set(key, {
+        ...item,
+        resolvedId,
+        resolvedDate,
+      });
+    }
+  }
+  const dedupedItems = Array.from(dedupedMap.values());
 
   const calc = calculatePosFolioBalance({
     roomTotalPaise: booking.room_total_paise,
-    items,
+    items: dedupedItems,
     extraChargesPaise,
     discountPaise,
     advancePaidPaise: booking.advance_paid_paise,
@@ -104,46 +150,59 @@ async function syncBookingDraftItems(
 
   const nowIso = new Date().toISOString();
   const nowStamp = nowIso;
-  await Promise.all([
-    items.length > 0
-      ? serviceClient.from("food_orders").insert(
-          items.map((item) => {
-            const lineTotalPaise =
-              item.isCookingService && item.weightKg && item.weightKg > 0
-                ? Math.round(item.weightKg * item.unitPricePaise)
-                : item.quantity * item.unitPricePaise;
-            return {
-              booking_id: bookingId,
-              ...(booking.customer_id ? { customer_id: booking.customer_id } : {}),
-              menu_item_id: item.menuItemId ?? null,
-              item_name_snapshot: item.itemName,
-              category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
-              quantity: item.quantity,
-              unit_price_paise: item.unitPricePaise,
-              total_price_paise: lineTotalPaise,
-              weight_kg: item.weightKg ?? null,
-              is_cooking_service: Boolean(item.isCookingService),
-              meal_slot: "LUNCH",
-              scheduled_for: nowIso,
-              order_date: item.orderDate ?? booking.check_in_date,
-              is_custom_request: !item.menuItemId,
-              status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
-            };
-          })
-        )
-      : Promise.resolve({ error: null }),
-    serviceClient
-      .from("bookings")
-      .update({
-        food_total_paise: calc.foodTotalPaise,
-        extra_charges_paise: calc.extraChargesPaise,
-        discount_paise: calc.discountPaise,
-        final_balance_paise: calc.baseBalanceDuePaise,
-        bill_status: billStatus,
-        bill_updated_at: nowIso,
-      })
-      .eq("id", bookingId),
-  ]);
+
+  // Atomic UPSERT by deterministic id (prevents race-condition duplicates on concurrent saves/syncs)
+  if (dedupedItems.length > 0) {
+    await serviceClient.from("food_orders").upsert(
+      dedupedItems.map((item) => {
+        const lineTotalPaise =
+          item.isCookingService && item.weightKg && item.weightKg > 0
+            ? Math.round(item.weightKg * item.unitPricePaise)
+            : item.quantity * item.unitPricePaise;
+        return {
+          id: item.resolvedId,
+          booking_id: bookingId,
+          ...(booking.customer_id ? { customer_id: booking.customer_id } : {}),
+          menu_item_id: item.menuItemId ?? null,
+          item_name_snapshot: item.itemName,
+          category: (item.menuItemId && categoryMap.get(item.menuItemId)) || "VEG",
+          quantity: item.quantity,
+          unit_price_paise: item.unitPricePaise,
+          total_price_paise: lineTotalPaise,
+          weight_kg: item.weightKg ?? null,
+          is_cooking_service: Boolean(item.isCookingService),
+          meal_slot: "LUNCH",
+          scheduled_for: nowIso,
+          order_date: item.resolvedDate,
+          is_custom_request: !item.menuItemId,
+          status: billStatus === "FINALIZED" ? "SERVED" : "PENDING",
+        };
+      }),
+      { onConflict: "id" }
+    );
+
+    // Remove only rows that are no longer part of the current draft
+    const keptIds = dedupedItems.map((d) => d.resolvedId);
+    await serviceClient
+      .from("food_orders")
+      .delete()
+      .eq("booking_id", bookingId)
+      .not("id", "in", `(${keptIds.join(",")})`);
+  } else {
+    await serviceClient.from("food_orders").delete().eq("booking_id", bookingId);
+  }
+
+  await serviceClient
+    .from("bookings")
+    .update({
+      food_total_paise: calc.foodTotalPaise,
+      extra_charges_paise: calc.extraChargesPaise,
+      discount_paise: calc.discountPaise,
+      final_balance_paise: calc.baseBalanceDuePaise,
+      bill_status: billStatus,
+      bill_updated_at: nowIso,
+    })
+    .eq("id", bookingId);
 
   const invoiceNumber = booking.booking_code.startsWith("SGT-")
     ? booking.booking_code.replace("SGT-", "INV-")

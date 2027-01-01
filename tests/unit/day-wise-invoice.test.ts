@@ -144,4 +144,41 @@ describe("Day-Wise Billing & Consolidated Checkout Invoice", () => {
       })
     ).toBeNull();
   });
+
+  it("labels out-of-range dates cleanly and consolidates duplicate rows per day", () => {
+    const groups = groupItemsByDay(
+      [
+        {
+          name: "Surmai Thali",
+          quantity: 1,
+          unitPricePaise: 45000,
+          lineTotalPaise: 45000,
+          orderDate: "2022-12-27",
+        },
+        {
+          name: "Solkadhi",
+          quantity: 2,
+          unitPricePaise: 5000,
+          lineTotalPaise: 10000,
+          orderDate: "2026-12-27",
+        },
+        {
+          name: "Solkadhi",
+          quantity: 2,
+          unitPricePaise: 5000,
+          lineTotalPaise: 10000,
+          orderDate: "2026-12-27",
+        },
+      ],
+      "2026-12-27",
+      "2026-12-30"
+    );
+
+    expect(groups).toHaveLength(2);
+    expect(groups[0].dayLabel).toBe("Out-of-Range Date");
+    expect(groups[1].dayLabel).toBe("Day 1");
+    expect(groups[1].items).toHaveLength(1);
+    expect(groups[1].items[0].quantity).toBe(4);
+    expect(groups[1].dailySubtotalPaise).toBe(20000);
+  });
 });
