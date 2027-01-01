@@ -77,6 +77,7 @@ export default function BookingPosClient({
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const priceInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const isSavingRef = useRef(false);
 
   const [booking, setBooking] = useState<OfflineBookingRecord | null>(
     initialBooking
@@ -471,7 +472,8 @@ export default function BookingPosClient({
 
   const handleSaveDraft = useCallback(
     async (redirectToOperations = false) => {
-      if (!booking) return;
+      if (!booking || isSavingRef.current) return;
+      isSavingRef.current = true;
       setBusy(true);
       setStatusMsg(null);
       const idempotencyKey = `draft-${bookingId}-${Date.now()}`;
@@ -516,6 +518,7 @@ export default function BookingPosClient({
           }
         }
       } finally {
+        isSavingRef.current = false;
         setBusy(false);
       }
     },
@@ -1301,7 +1304,19 @@ export default function BookingPosClient({
                   <DateInputDDMMYYYY
                     ariaLabel="Order date"
                     value={selectedOrderDate}
-                    onChange={(val) => setSelectedOrderDate(val)}
+                    onChange={(val) => {
+                      if (
+                        booking &&
+                        (val < booking.check_in_date || val > booking.check_out_date)
+                      ) {
+                        setStatusMsg(
+                          `Order date must be within stay (${booking.check_in_date} to ${booking.check_out_date}).`
+                        );
+                        return;
+                      }
+                      setStatusMsg(null);
+                      setSelectedOrderDate(val);
+                    }}
                     className="rounded border border-stone-300 bg-white px-2 py-0.5 text-[11px]"
                   />
                 </div>
