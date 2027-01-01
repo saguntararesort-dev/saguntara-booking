@@ -136,9 +136,10 @@ export async function PATCH(
 
   for (let idx = 0; idx < rooms.length; idx++) {
     const r = rooms[idx];
-    const effectiveMode: "AC" | "NON_AC" = r.category;
+    const effectiveMode: "AC" | "NON_AC" =
+      input.roomModes?.[r.id] ?? r.category;
     const effectiveBaseRate =
-      effectiveMode === "NON_AC" && r.non_ac_rate_paise
+      effectiveMode === "NON_AC" && r.non_ac_rate_paise && r.non_ac_rate_paise > 0
         ? r.non_ac_rate_paise
         : r.base_rate_paise;
     const roomSeasons = (seasonalRates ?? []).filter((s) => s.room_id === r.id);
@@ -150,7 +151,7 @@ export async function PATCH(
       adults: idx === 0 ? existing.adults : 1,
       checkInDate: input.checkInDate,
       checkOutDate: input.checkOutDate,
-      seasonalRates: roomSeasons,
+      seasonalRates: effectiveMode === "NON_AC" ? [] : roomSeasons,
       discountEnabled: r.discount_enabled,
       discountPercent: r.discount_percent,
     });

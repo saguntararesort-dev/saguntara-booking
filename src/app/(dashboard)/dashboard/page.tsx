@@ -31,7 +31,7 @@ export default async function DashboardPage() {
       .limit(35),
     supabase
       .from("booking_rooms")
-      .select("booking_id, room_id, check_in_date, check_out_date, status")
+      .select("booking_id, room_id, check_in_date, check_out_date, selected_mode, status")
       .in("status", ["CONFIRMED", "CHECKED_IN", "PENDING_PAYMENT"]),
     supabase
       .from("external_calendar_blocks")
@@ -150,9 +150,15 @@ export default async function DashboardPage() {
         }))}
         initialBookings={allBookings.map((b): DashboardBookingRow => {
           const room = Array.isArray(b.rooms) ? b.rooms[0] : b.rooms;
-          const assignedIds = (bookingRooms ?? [])
-            .filter((br) => br.booking_id === b.id)
-            .map((br) => br.room_id);
+          const assignedRows = (bookingRooms ?? []).filter(
+            (br) => br.booking_id === b.id
+          );
+          const assignedIds = assignedRows.map((br) => br.room_id);
+          const roomModes: Record<string, "AC" | "NON_AC"> = {};
+          for (const br of assignedRows) {
+            roomModes[br.room_id] =
+              br.selected_mode === "NON_AC" ? "NON_AC" : "AC";
+          }
           return {
             id: b.id,
             booking_code: b.booking_code,
@@ -165,6 +171,7 @@ export default async function DashboardPage() {
             source: b.source,
             room_id: b.room_id,
             room_ids: assignedIds.length > 0 ? assignedIds : [b.room_id],
+            room_modes: roomModes,
             room_name: room?.name ?? "Room",
             room_number: room?.room_number ?? "",
             room_total_paise: b.room_total_paise,

@@ -30,6 +30,7 @@ export interface DashboardBookingRow {
   source: string;
   room_id?: string;
   room_ids?: string[];
+  room_modes?: Record<string, "AC" | "NON_AC">;
   room_name: string;
   room_number: string;
   room_total_paise: number;
@@ -73,6 +74,7 @@ export default function DashboardBookingsClient({
   const [editCheckIn, setEditCheckIn] = useState("");
   const [editCheckOut, setEditCheckOut] = useState("");
   const [editRoomIds, setEditRoomIds] = useState<string[]>([]);
+  const [editRoomModes, setEditRoomModes] = useState<Record<string, "AC" | "NON_AC">>({});
   const [editAdvanceRupees, setEditAdvanceRupees] = useState("0");
   const [editReason, setEditReason] = useState("");
   const [editBusy, setEditBusy] = useState(false);
@@ -84,13 +86,18 @@ export default function DashboardBookingsClient({
     setEditPhone(b.guest_phone);
     setEditCheckIn(b.check_in_date);
     setEditCheckOut(b.check_out_date);
-    setEditRoomIds(
+    const initialIds =
       b.room_ids && b.room_ids.length > 0
         ? b.room_ids
         : b.room_id
           ? [b.room_id]
-          : []
-    );
+          : [];
+    setEditRoomIds(initialIds);
+    const initialModes: Record<string, "AC" | "NON_AC"> = {};
+    for (const r of rooms) {
+      initialModes[r.id] = b.room_modes?.[r.id] ?? r.category;
+    }
+    setEditRoomModes(initialModes);
     setEditAdvanceRupees(String(Math.round(b.advance_paid_paise / 100)));
     setEditReason("");
     setEditError(null);
@@ -123,6 +130,7 @@ export default function DashboardBookingsClient({
           checkInDate: editCheckIn,
           checkOutDate: editCheckOut,
           roomIds: editRoomIds,
+          roomModes: editRoomModes,
           advancePaidPaise,
           editReason: editReason.trim() || undefined,
         }),
@@ -143,6 +151,7 @@ export default function DashboardBookingsClient({
                 check_out_date: data.booking.check_out_date,
                 room_id: data.booking.room_id,
                 room_ids: editRoomIds,
+                room_modes: editRoomModes,
                 room_name: data.roomName ?? item.room_name,
                 room_number: data.roomNumber ?? item.room_number,
                 room_total_paise: data.booking.room_total_paise,
@@ -739,10 +748,17 @@ export default function DashboardBookingsClient({
                 <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {rooms.map((r) => {
                     const selected = editRoomIds.includes(r.id);
+                    const mode: "AC" | "NON_AC" =
+                      editRoomModes[r.id] ?? r.category;
+                    const displayRatePaise =
+                      mode === "NON_AC" && r.non_ac_rate_paise && r.non_ac_rate_paise > 0
+                        ? r.non_ac_rate_paise
+                        : r.base_rate_paise;
                     return (
-                      <button
+                      <div
                         key={r.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() =>
                           setEditRoomIds((prev) =>
                             prev.includes(r.id)
@@ -750,19 +766,71 @@ export default function DashboardBookingsClient({
                               : [...prev, r.id]
                           )
                         }
-                        className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setEditRoomIds((prev) =>
+                              prev.includes(r.id)
+                                ? prev.filter((id) => id !== r.id)
+                                : [...prev, r.id]
+                            );
+                          }
+                        }}
+                        className={`cursor-pointer rounded-xl border px-3 py-2 text-left text-xs transition ${
                           selected
                             ? "border-2 border-[#92400E] bg-amber-50 dark:border-[#F59E0B] dark:bg-[#292524]"
                             : "border-stone-200 bg-white dark:border-[#292524] dark:bg-[#141210]"
                         }`}
                       >
-                        <div className="font-semibold text-stone-900 dark:text-[#F5F5F4]">
-                          #{r.room_number} {r.name}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold text-stone-900 dark:text-[#F5F5F4]">
+                            #{r.room_number} {r.name}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-stone-500 dark:text-[#A8A29E]">
-                          {r.category} &middot; {formatInr(r.base_rate_paise)}/nt
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500 dark:text-[#A8A29E]">
+                            {mode === "NON_AC" ? "Non-AC" : "AC"} &middot;{" "}
+                            {formatInr(displayRatePaise)}/nt
+                          </span>
+                          <div
+                            className="inline-flex rounded-md border border-stone-200 bg-white p-0.5 text-[10px] font-bold dark:border-[#3A3432] dark:bg-[#1C1917]"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditRoomModes((prev) => ({
+                                  ...prev,
+                                  [r.id]: "AC",
+                                }))
+                              }
+                              className={`rounded px-1.5 py-0.5 transition ${
+                                mode === "AC"
+                                  ? "bg-sky-700 text-white"
+                                  : "text-stone-600 dark:text-[#A8A29E]"
+                              }`}
+                            >
+                              AC
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditRoomModes((prev) => ({
+                                  ...prev,
+                                  [r.id]: "NON_AC",
+                                }))
+                              }
+                              className={`rounded px-1.5 py-0.5 transition ${
+                                mode === "NON_AC"
+                                  ? "bg-emerald-700 text-white"
+                                  : "text-stone-600 dark:text-[#A8A29E]"
+                              }`}
+                            >
+                              Non-AC
+                            </button>
+                          </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
