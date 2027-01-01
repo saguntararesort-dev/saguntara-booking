@@ -145,6 +145,7 @@ export const editBookingSchema = z
     checkInDate: z.string().regex(isoDateRegex, "Invalid check-in date"),
     checkOutDate: z.string().regex(isoDateRegex, "Invalid check-out date"),
     roomIds: z.array(z.string().uuid("Invalid room ID")).min(1, "Select at least one room"),
+    roomModes: z.record(z.string().uuid("Invalid room ID"), z.enum(["AC", "NON_AC"])).optional(),
     advancePaidPaise: z.number().int().min(0).max(10000000),
     editReason: z
       .string()
