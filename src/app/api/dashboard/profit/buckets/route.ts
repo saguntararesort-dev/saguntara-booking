@@ -112,3 +112,29 @@ export async function PATCH(request: Request) {
 
   return NextResponse.json({ transferred: true });
 }
+
+export async function DELETE(request: Request) {
+  const auth = await authorizeApiRole(["owner"]);
+  if (!auth.ok) return auth.response;
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id") ?? "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    return NextResponse.json({ error: "Invalid bucket ID" }, { status: 400 });
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profit_buckets" as never)
+    .update({ is_active: false, updated_at: new Date().toISOString() } as never)
+    .eq("id", id);
+
+  if (error) {
+    return NextResponse.json(
+      { error: error.message ?? "Failed to archive bucket" },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ archived: true, id });
+}
