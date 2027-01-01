@@ -120,7 +120,16 @@ export default function BookingPosClient({
   const [cookRateRupees, setCookRateRupees] = useState(
     String(defaultCookingRatePaise / 100)
   );
-  const [roomMode, setRoomMode] = useState<"AC" | "NON_AC">("AC");
+  const [localRoomLines, setLocalRoomLines] = useState<RoomChargeLine[]>(roomLines);
+  const [roomMode, setRoomMode] = useState<"AC" | "NON_AC">(() => {
+    const active = roomLines.filter(
+      (r) => r.status !== "CHECKED_OUT" && r.status !== "CANCELLED"
+    );
+    if (active.length > 0 && active.every((r) => r.selectedMode === "NON_AC")) {
+      return "NON_AC";
+    }
+    return "AC";
+  });
   const [selectedOrderDate, setSelectedOrderDate] = useState<string>(() => {
     const today = new Date().toISOString().slice(0, 10);
     if (
@@ -146,10 +155,10 @@ export default function BookingPosClient({
 
   const activeRoomLines = useMemo(
     () =>
-      roomLines.filter(
+      localRoomLines.filter(
         (r) => r.status !== "CHECKED_OUT" && r.status !== "CANCELLED"
       ),
-    [roomLines]
+    [localRoomLines]
   );
 
   async function handleToggleRoomMode(nextMode: "AC" | "NON_AC") {
@@ -164,6 +173,9 @@ export default function BookingPosClient({
       const data = await res.json();
       if (res.ok) {
         setRoomMode(nextMode);
+        if (Array.isArray(data.roomLines)) {
+          setLocalRoomLines(data.roomLines);
+        }
         setBooking((prev) =>
           prev
             ? {
@@ -173,7 +185,10 @@ export default function BookingPosClient({
               }
             : prev
         );
-        setStatusMsg(`Room switched to ${nextMode === "AC" ? "AC" : "Non-AC"} rate.`);
+        setStatusMsg(
+          `All rooms switched to ${nextMode === "AC" ? "AC" : "Non-AC"} rate (${formatInr(data.roomTotalPaise)}).`
+        );
+        router.refresh();
       } else {
         setStatusMsg(data.error ?? "Could not switch AC/Non-AC mode.");
       }
@@ -556,7 +571,7 @@ export default function BookingPosClient({
       extraChargesPaise,
       discountPaise,
       advancePaidPaise: booking.advance_paid_paise,
-      roomLines,
+      roomLines: localRoomLines,
       upiId,
       upiPayeeName,
       items: items.map((it) => ({
@@ -619,7 +634,7 @@ export default function BookingPosClient({
     items,
     menu,
     persistDraftLocally,
-    roomLines,
+    localRoomLines,
     router,
     templateId,
     upiId,
@@ -1594,7 +1609,7 @@ export default function BookingPosClient({
                     extraChargesPaise,
                     discountPaise,
                     advancePaidPaise: booking.advance_paid_paise,
-                    roomLines,
+                    roomLines: localRoomLines,
                     upiId,
                     upiPayeeName,
                     items: items.map((it) => ({

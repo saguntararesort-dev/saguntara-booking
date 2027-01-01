@@ -596,6 +596,36 @@ export async function POST(
       ? booking.rooms[0]
       : booking.rooms;
 
+    const { data: finalizedRoomRows } = await serviceClient
+      .from("booking_rooms")
+      .select(
+        "id, room_id, check_in_date, check_out_date, nightly_rate_paise, selected_mode, status, rooms(room_number, name)"
+      )
+      .eq("booking_id", bookingId);
+
+    const finalizedRoomLines = (finalizedRoomRows ?? []).map((br) => {
+      const r = Array.isArray(br.rooms) ? br.rooms[0] : br.rooms;
+      const nights = Math.max(
+        1,
+        Math.round(
+          (new Date(br.check_out_date).getTime() -
+            new Date(br.check_in_date).getTime()) /
+            86400000
+        ) || 1
+      );
+      return {
+        bookingRoomId: br.id,
+        roomId: br.room_id,
+        roomNumber: r?.room_number ?? "",
+        roomName: r?.name ?? "Room",
+        selectedMode: br.selected_mode,
+        status: br.status,
+        nights,
+        nightlyRatePaise: br.nightly_rate_paise,
+        totalPaise: br.nightly_rate_paise * nights,
+      };
+    });
+
     return NextResponse.json({
       finalized: true,
       invoice: serializeCleanInvoice({
@@ -609,6 +639,7 @@ export async function POST(
         extraChargesPaise,
         discountPaise,
         advancePaidPaise: booking.advance_paid_paise,
+        roomLines: finalizedRoomLines,
         items,
       }),
     });
@@ -794,10 +825,172 @@ export async function PATCH(
 
   if (parsed.data.action === "TOGGLE_ROOM_MODE") {
     const mode = parsed.data.mode;
+
+    // Fetch ALL booking_rooms rows for this booking so multi-room bookings
+    // switch every active room (AC <-> Non-AC) across all nights accurately.
+    const { data: bookingRoomRows } = await serviceClient
+      .from("booking_rooms")
+      .select(
+        "id, room_id, check_in_date, check_out_date, nightly_rate_paise, selected_mode, status, rooms(room_number, name)"
+      )
+      .eq("booking_id", booking.id);
+
+    const activeBookingRooms = (bookingRoomRows ?? []).filter(
+      (br) => br.status !== "CHECKED_OUT" && br.status !== "CANCELLED"
+    );
+
+    if (activeBookingRooms.length > 0) {
+      const roomIds = Array.from(
+        new Set(activeBookingRooms.map((br) => br.room_id))
+      );
+      const [{ data: roomsData }, { data: seasonalAll }] = await Promise.all([
+        serviceClient
+          .from("rooms")
+          .select(
+            "id, room_number, name, base_rate_paise, weekend_rate_paise, non_ac_rate_paise, extra_adult_rate_paise, discount_enabled, discount_percent"
+          )
+          .in("id", roomIds),
+        serviceClient
+          .from("seasonal_pricing")
+          .select("room_id, start_date, end_date, nightly_rate_paise")
+          .in("room_id", roomIds),
+      ]);
+
+      const roomMap = new Map(
+        (roomsData ?? []).map((r) => [r.id, r])
+      );
+
+      let newRoomTotalPaise = 0;
+      const updatedRoomLines: Array<{
+        bookingRoomId: string;
+        roomId: string;
+        roomNumber: string;
+        roomName: string;
+        selectedMode: "AC" | "NON_AC";
+        status: string;
+        nights: number;
+        nightlyRatePaise: number;
+        totalPaise: number;
+      }> = [];
+
+      // Keep checked-out room totals if this was a partial split booking
+      for (const br of bookingRoomRows ?? []) {
+        if (br.status === "CHECKED_OUT") {
+          const rJoin = Array.isArray(br.rooms) ? br.rooms[0] : br.rooms;
+          const nights = Math.max(
+            1,
+            Math.round(
+              (new Date(br.check_out_date).getTime() -
+                new Date(br.check_in_date).getTime()) /
+                86400000
+            ) || 1
+          );
+          const total = br.nightly_rate_paise * nights;
+          newRoomTotalPaise += total;
+          updatedRoomLines.push({
+            bookingRoomId: br.id,
+            roomId: br.room_id,
+            roomNumber: rJoin?.room_number ?? "",
+            roomName: rJoin?.name ?? "Room",
+            selectedMode: (br.selected_mode === "NON_AC" ? "NON_AC" : "AC"),
+            status: br.status,
+            nights,
+            nightlyRatePaise: br.nightly_rate_paise,
+            totalPaise: total,
+          });
+        }
+      }
+
+      for (let i = 0; i < activeBookingRooms.length; i++) {
+        const br = activeBookingRooms[i];
+        const room = roomMap.get(br.room_id);
+        const rJoin = Array.isArray(br.rooms) ? br.rooms[0] : br.rooms;
+        if (!room) continue;
+
+        const effectiveBase =
+          mode === "NON_AC" && room.non_ac_rate_paise && room.non_ac_rate_paise > 0
+            ? room.non_ac_rate_paise
+            : room.base_rate_paise;
+
+        const roomSeasonal = (seasonalAll ?? []).filter(
+          (s) =>
+            s.room_id === br.room_id &&
+            s.start_date <= br.check_out_date &&
+            s.end_date >= br.check_in_date
+        );
+
+        const pricing = calculateRoomPricing({
+          baseRatePaise: effectiveBase,
+          weekendRatePaise: mode === "NON_AC" ? null : room.weekend_rate_paise,
+          extraAdultRatePaise: room.extra_adult_rate_paise,
+          adults: i === 0 ? booking.adults : 1,
+          checkInDate: br.check_in_date,
+          checkOutDate: br.check_out_date,
+          seasonalRates: mode === "NON_AC" ? [] : roomSeasonal,
+          discountEnabled: room.discount_enabled,
+          discountPercent: room.discount_percent,
+        });
+
+        const nightlyRatePaise = Math.round(
+          pricing.roomTotalPaise / pricing.nights
+        );
+        const lineTotalPaise = nightlyRatePaise * pricing.nights;
+
+        await serviceClient
+          .from("booking_rooms")
+          .update({
+            selected_mode: mode,
+            nightly_rate_paise: nightlyRatePaise,
+          })
+          .eq("id", br.id);
+
+        newRoomTotalPaise += lineTotalPaise;
+        updatedRoomLines.push({
+          bookingRoomId: br.id,
+          roomId: br.room_id,
+          roomNumber: room.room_number || rJoin?.room_number || "",
+          roomName: room.name || rJoin?.name || "Room",
+          selectedMode: mode,
+          status: br.status,
+          nights: pricing.nights,
+          nightlyRatePaise,
+          totalPaise: lineTotalPaise,
+        });
+      }
+
+      // Also keep final_balance_paise exact
+      const newBalance = Math.max(
+        0,
+        newRoomTotalPaise +
+          booking.food_total_paise +
+          (booking.extra_charges_paise ?? 0) -
+          booking.discount_paise -
+          booking.advance_paid_paise
+      );
+
+      await serviceClient
+        .from("bookings")
+        .update({
+          room_total_paise: newRoomTotalPaise,
+          final_balance_paise: newBalance,
+          bill_updated_at: new Date().toISOString(),
+        })
+        .eq("id", booking.id);
+
+      return NextResponse.json({
+        updated: true,
+        mode,
+        roomTotalPaise: newRoomTotalPaise,
+        finalBalancePaise: newBalance,
+        roomLines: updatedRoomLines,
+      });
+    }
+
+    // Fallback for legacy single-room booking without booking_rooms rows
     const { data: room } = await serviceClient
       .from("rooms")
       .select(
-        "id, base_rate_paise, weekend_rate_paise, non_ac_rate_paise, extra_adult_rate_paise, discount_enabled, discount_percent"
+        "id, room_number, name, base_rate_paise, weekend_rate_paise, non_ac_rate_paise, extra_adult_rate_paise, discount_enabled, discount_percent"
       )
       .eq("id", booking.room_id)
       .maybeSingle();
@@ -807,7 +1000,7 @@ export async function PATCH(
     }
 
     const effectiveBase =
-      mode === "NON_AC" && room.non_ac_rate_paise
+      mode === "NON_AC" && room.non_ac_rate_paise && room.non_ac_rate_paise > 0
         ? room.non_ac_rate_paise
         : room.base_rate_paise;
 
@@ -825,7 +1018,7 @@ export async function PATCH(
       adults: booking.adults,
       checkInDate: booking.check_in_date,
       checkOutDate: booking.check_out_date,
-      seasonalRates: seasonalRates ?? [],
+      seasonalRates: mode === "NON_AC" ? [] : (seasonalRates ?? []),
       discountEnabled: room.discount_enabled,
       discountPercent: room.discount_percent,
     });
@@ -848,20 +1041,23 @@ export async function PATCH(
       })
       .eq("id", booking.id);
 
-    await serviceClient
-      .from("booking_rooms")
-      .update({
-        selected_mode: mode,
-        nightly_rate_paise: Math.round(pricing.roomTotalPaise / pricing.nights),
-      })
-      .eq("booking_id", booking.id)
-      .eq("room_id", booking.room_id);
-
+    const nightlyRatePaise = Math.round(pricing.roomTotalPaise / pricing.nights);
     return NextResponse.json({
       updated: true,
       mode,
       roomTotalPaise: pricing.roomTotalPaise,
       finalBalancePaise: newBalance,
+      roomLines: [
+        {
+          roomId: room.id,
+          roomNumber: room.room_number,
+          roomName: room.name,
+          selectedMode: mode,
+          nights: pricing.nights,
+          nightlyRatePaise,
+          totalPaise: pricing.roomTotalPaise,
+        },
+      ],
     });
   }
 
